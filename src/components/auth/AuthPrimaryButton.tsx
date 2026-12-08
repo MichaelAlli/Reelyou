@@ -31,19 +31,42 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
         borderWidth: 1,
         borderColor: isLight ? 'rgba(8, 16, 42, 0.48)' : tokens.gold,
         opacity: disabled || loading ? 0.52 : 1,
-        ...(isLight
+        minHeight: isLight ? day.buttonMinHeight : 52,
+        ...(Platform.OS === 'web'
+          ? ({
+              cursor: disabled || loading ? 'default' : 'pointer',
+              touchAction: 'manipulation',
+            } as object)
+          : null),
+        ...(!disabled && !loading
           ? Platform.select({
               ios: {
-                shadowColor: day.goldShadow,
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.08,
-                shadowRadius: 4,
+                shadowColor: '#F5D76E',
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity: 0.45,
+                shadowRadius: 8,
               },
-              android: { elevation: 2 },
-              web: { boxShadow: '0 2px 5px rgba(184, 148, 31, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.34)' } as object,
+              android: { elevation: 4 },
+              web: {
+                boxShadow: isLight
+                  ? '0 0 14px rgba(221, 185, 69, 0.42), 0 2px 5px rgba(184, 148, 31, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.34)'
+                  : '0 0 16px rgba(245, 215, 110, 0.4)',
+              } as object,
               default: {},
             })
-          : null),
+          : isLight
+            ? Platform.select({
+                ios: {
+                  shadowColor: day.goldShadow,
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.08,
+                  shadowRadius: 4,
+                },
+                android: { elevation: 2 },
+                web: { boxShadow: '0 2px 5px rgba(184, 148, 31, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.34)' } as object,
+                default: {},
+              })
+            : null),
       },
       inner: {
         minHeight: isLight ? day.buttonMinHeight : 52,

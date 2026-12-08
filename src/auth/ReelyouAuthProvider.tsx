@@ -95,18 +95,27 @@ export function ReelyouAuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let mounted = true;
-    void restoreSession().then(async (session) => {
-      if (!mounted) return;
-      if (session.accessToken && session.user) {
-        setAccessToken(session.accessToken);
-        setUser(session.user);
-      } else {
-        await clearAuthSession();
-      }
-      setReady(true);
-    });
+    const timeout = setTimeout(() => {
+      if (mounted) setReady(true);
+    }, 8000);
+    void restoreSession()
+      .then(async (session) => {
+        if (!mounted) return;
+        if (session.accessToken && session.user) {
+          setAccessToken(session.accessToken);
+          setUser(session.user);
+        } else {
+          await clearAuthSession();
+        }
+      })
+      .finally(() => {
+        if (!mounted) return;
+        clearTimeout(timeout);
+        setReady(true);
+      });
     return () => {
       mounted = false;
+      clearTimeout(timeout);
     };
   }, [configured]);
 

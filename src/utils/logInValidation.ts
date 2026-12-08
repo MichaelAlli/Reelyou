@@ -55,3 +55,8 @@ export function validateLogInForm(values: LogInFormValues): LogInFieldErrors {
 export function isLogInFormValid(values: LogInFormValues): boolean {
   return Object.keys(validateLogInForm(values)).length === 0;
 }
+
+/** Ready to attempt sign-in: a real email and a password the user can submit. */
+export function isLogInActionable(values: LogInFormValues): boolean {
+  return EMAIL_PATTERN.test(values.email.trim()) && values.password.length > 0;
+}
