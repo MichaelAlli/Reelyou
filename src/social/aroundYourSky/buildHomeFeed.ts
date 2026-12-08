@@ -1,3 +1,4 @@
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import type { CommunitiesRecord } from '@/onboarding/personalization/communities/types';
 import {
   AROUND_YOUR_SKY_FIXTURES,
@@ -43,7 +44,7 @@ function toRecord(item: AroundYourSkyDisplayItem): AroundYourSkyActivityRecord {
 export function buildAroundYourSkyHomeFeed(
   communities: CommunitiesRecord,
 ): AroundYourSkyHomeFeed {
-  if (AROUND_YOUR_SKY_FORCE_QUIET) {
+  if (AROUND_YOUR_SKY_FORCE_QUIET || !areSyntheticMemberFixturesEnabled()) {
     return { items: [], isQuiet: true };
   }
 

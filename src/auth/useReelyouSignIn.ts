@@ -66,7 +66,9 @@ export function useReelyouSignIn() {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const sync = () => {
       const email = document.querySelector('input[type="email"]');
-      const password = document.querySelector('input[type="password"]');
+      const password =
+        document.querySelector('input[type="password"]') ??
+        document.querySelector('input[autocomplete="current-password"]');
       if (email instanceof HTMLInputElement && email.value !== form.values.email) {
         form.updateField('email', email.value);
       }
@@ -74,13 +76,16 @@ export function useReelyouSignIn() {
         form.updateField('password', password.value);
       }
     };
-    document.addEventListener('input', sync, true);
-    document.addEventListener('change', sync, true);
-    const timer = setTimeout(sync, 300);
+    const schedule = () => {
+      window.setTimeout(sync, 0);
+    };
+    document.addEventListener('input', schedule, true);
+    document.addEventListener('change', schedule, true);
+    const timer = window.setTimeout(sync, 300);
     return () => {
-      clearTimeout(timer);
-      document.removeEventListener('input', sync, true);
-      document.removeEventListener('change', sync, true);
+      window.clearTimeout(timer);
+      document.removeEventListener('input', schedule, true);
+      document.removeEventListener('change', schedule, true);
     };
   }, [form.updateField, form.values.email, form.values.password]);
 

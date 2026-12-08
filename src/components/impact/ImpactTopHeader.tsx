@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { UserAvatarCircularImage } from '@/components/identity/UserAvatarCircularImage';
 import { RippleHeaderLogo } from '@/components/legacy/ripple/RippleHeaderLogo';
 import { rippleGlass } from '@/components/legacy/ripple/rippleGlass';
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import { useReelyouAuth } from '@/auth/ReelyouAuthProvider';
 import { currentUser } from '@/data/mockData';
 import { useUserAvatar } from '@/identity/UserAvatarProvider';
@@ -27,7 +28,9 @@ export function ImpactTopHeader() {
   const { user: authUser } = useReelyouAuth();
   const { profilePhotoDisplayUri, profilePhotoRevision } = useUserAvatar();
 
-  const displayName = authUser?.fullName?.trim() || currentUser.name;
+  const displayName =
+    authUser?.fullName?.trim() ||
+    (areSyntheticMemberFixturesEnabled() ? currentUser.name : 'You');
   const initials = initialsFromName(displayName);
   const fallbackColor = currentUser.avatarColor;
 

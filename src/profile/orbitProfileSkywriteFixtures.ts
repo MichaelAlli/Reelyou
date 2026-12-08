@@ -1,3 +1,4 @@
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import type { SkywriteRecord } from '@/skywrite/types';
 import { resolveExploreDemoSkywrites } from '@/explore/exploreDemoSkies';
 
@@ -73,6 +74,7 @@ export const ORBIT_PROFILE_SKYWRITE_FIXTURES: Record<string, SkywriteRecord[]> =
 };
 
 export function resolveOrbitOwnerSkywrites(ownerId: string): SkywriteRecord[] {
+  if (!areSyntheticMemberFixturesEnabled()) return [];
   const demo = resolveExploreDemoSkywrites(ownerId);
   if (demo.length > 0) return demo;
   return ORBIT_PROFILE_SKYWRITE_FIXTURES[ownerId] ?? [];

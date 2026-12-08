@@ -243,13 +243,16 @@ export function AuthTextField({
         onChangeText(node.value);
       }
     };
-    node.addEventListener('input', sync);
-    node.addEventListener('change', sync);
-    const timer = setTimeout(sync, 250);
+    const schedule = () => {
+      window.setTimeout(sync, 0);
+    };
+    node.addEventListener('input', schedule);
+    node.addEventListener('change', schedule);
+    const timer = window.setTimeout(sync, 250);
     return () => {
-      clearTimeout(timer);
-      node.removeEventListener('input', sync);
-      node.removeEventListener('change', sync);
+      window.clearTimeout(timer);
+      node.removeEventListener('input', schedule);
+      node.removeEventListener('change', schedule);
     };
   }, [onChangeText, value]);
 

@@ -30,43 +30,7 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: isLight ? 'rgba(8, 16, 42, 0.48)' : tokens.gold,
-        opacity: disabled || loading ? 0.52 : 1,
         minHeight: isLight ? day.buttonMinHeight : 52,
-        ...(Platform.OS === 'web'
-          ? ({
-              cursor: disabled || loading ? 'default' : 'pointer',
-              touchAction: 'manipulation',
-            } as object)
-          : null),
-        ...(!disabled && !loading
-          ? Platform.select({
-              ios: {
-                shadowColor: '#F5D76E',
-                shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: 0.45,
-                shadowRadius: 8,
-              },
-              android: { elevation: 4 },
-              web: {
-                boxShadow: isLight
-                  ? '0 0 14px rgba(221, 185, 69, 0.42), 0 2px 5px rgba(184, 148, 31, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.34)'
-                  : '0 0 16px rgba(245, 215, 110, 0.4)',
-              } as object,
-              default: {},
-            })
-          : isLight
-            ? Platform.select({
-                ios: {
-                  shadowColor: day.goldShadow,
-                  shadowOffset: { width: 0, height: 2 },
-                  shadowOpacity: 0.08,
-                  shadowRadius: 4,
-                },
-                android: { elevation: 2 },
-                web: { boxShadow: '0 2px 5px rgba(184, 148, 31, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.34)' } as object,
-                default: {},
-              })
-            : null),
       },
       inner: {
         minHeight: isLight ? day.buttonMinHeight : 52,
@@ -134,6 +98,46 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
     transform: [{ scale: pressScale.value }],
   }));
 
+  const ready = !disabled && !loading;
+  const readyStyle = {
+    opacity: ready ? 1 : 0.52,
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: ready ? 'pointer' : 'default',
+          touchAction: 'manipulation',
+          boxShadow: ready
+            ? isLight
+              ? '0 0 14px rgba(221, 185, 69, 0.42), 0 2px 5px rgba(184, 148, 31, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.34)'
+              : '0 0 16px rgba(245, 215, 110, 0.4)'
+            : isLight
+              ? '0 2px 5px rgba(184, 148, 31, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.34)'
+              : 'none',
+        } as object)
+      : ready
+        ? Platform.OS === 'ios'
+          ? {
+              shadowColor: '#F5D76E',
+              shadowOffset: { width: 0, height: 0 },
+              shadowOpacity: 0.45,
+              shadowRadius: 8,
+            }
+          : Platform.OS === 'android'
+            ? { elevation: 4 }
+            : null
+        : isLight
+          ? Platform.OS === 'ios'
+            ? {
+                shadowColor: day.goldShadow,
+                shadowOffset: { width: 0, height: 2 },
+                shadowOpacity: 0.08,
+                shadowRadius: 4,
+              }
+            : Platform.OS === 'android'
+              ? { elevation: 2 }
+              : null
+          : null),
+  };
+
   const labelColor = isLight ? day.navyText : '#050818';
   const dayGradient = ['#F6DC92', '#F0D078', '#DDB945', '#A67C00'] as const;
   const dayGradientLocations = [0, 0.14, 0.5, 1] as const;
@@ -162,7 +166,7 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
         onPress={onPress}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        style={[styles.pressable, animatedPressStyle]}>
+        style={[styles.pressable, readyStyle, animatedPressStyle]}>
         <LinearGradient
           colors={[...dayGradient]}
           locations={[...dayGradientLocations]}
@@ -196,7 +200,7 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
       accessibilityState={{ disabled: disabled || loading }}
       disabled={disabled || loading}
       onPress={onPress}
-      style={({ pressed }) => [styles.pressable, pressed && !disabled && { opacity: 0.88 }]}>
+      style={({ pressed }) => [styles.pressable, readyStyle, pressed && ready && { opacity: 0.88 }]}>
       <LinearGradient colors={[...gradientColors]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.nightGradient}>
         {loading ? (
           <ActivityIndicator color={labelColor} style={{ flex: 1 }} />
