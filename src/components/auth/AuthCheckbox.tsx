@@ -85,6 +85,15 @@ export function AuthCheckbox(props: AuthCheckboxProps) {
         justifyContent: 'center',
         paddingVertical: isLegal ? 10 : 12,
       },
+      simpleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: CHECKBOX_HIT,
+        gap: 8,
+        ...(Platform.OS === 'web'
+          ? ({ cursor: 'pointer', touchAction: 'manipulation' } as object)
+          : null),
+      },
       label: {
         fontFamily: Fonts.sans,
         fontSize: 13,
@@ -127,6 +136,36 @@ export function AuthCheckbox(props: AuthCheckboxProps) {
       ? props.label
       : 'Checkbox';
 
+  if (!isLegal) {
+    return (
+      <View>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked }}
+          accessibilityLabel={accessibilityLabel}
+          onPress={onToggle}
+          {...(Platform.OS === 'web'
+            ? ({ onKeyPress: handleCheckboxKeyPress, focusable: true } as object)
+            : null)}
+          style={({ pressed }) => [styles.simpleRow, pressed && { opacity: 0.92 }]}>
+          <View
+            style={[
+              styles.box,
+              {
+                borderColor: error ? '#C24141' : checked ? checkedFill : uncheckedBorder,
+                backgroundColor: checked ? checkedFill : 'transparent',
+              },
+            ]}
+            pointerEvents="none">
+            {checked ? <AuthIcon name="checkmark" size={13} color={checkmarkColor} /> : null}
+          </View>
+          <Text style={styles.label}>{props.label}</Text>
+        </Pressable>
+        <View style={styles.errorSlot}>{error ? <Text style={styles.error}>{error}</Text> : null}</View>
+      </View>
+    );
+  }
+
   const openTerms = (event?: { stopPropagation?: () => void }) => {
     event?.stopPropagation?.();
     if (isLegal) props.onTermsPress();
@@ -165,8 +204,7 @@ export function AuthCheckbox(props: AuthCheckboxProps) {
           </View>
         </Pressable>
 
-        {isLegal ? (
-          <View style={styles.labelPressable} accessible={false} importantForAccessibility="no-hide-descendants">
+        <View style={styles.labelPressable} accessible={false} importantForAccessibility="no-hide-descendants">
             <Text style={styles.label}>
               <Text onPress={onToggle} suppressHighlighting>
                 {props.labelPrefix}
@@ -190,14 +228,6 @@ export function AuthCheckbox(props: AuthCheckboxProps) {
               </Text>
             </Text>
           </View>
-        ) : (
-          <Pressable
-            accessibilityRole="none"
-            onPress={onToggle}
-            style={styles.labelPressable}>
-            <Text style={styles.label}>{props.label}</Text>
-          </Pressable>
-        )}
       </View>
       <View style={styles.errorSlot}>{error ? <Text style={styles.error}>{error}</Text> : null}</View>
     </View>

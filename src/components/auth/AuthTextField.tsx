@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, {
   interpolateColor,
@@ -36,6 +36,8 @@ export function AuthTextField({
   placeholder,
   onFocus,
   onBlur,
+  value,
+  onChangeText,
   ...inputProps
 }: AuthTextFieldProps) {
   const isLight = useAuthAppearance();
@@ -44,6 +46,7 @@ export function AuthTextField({
   const [focused, setFocused] = useState(false);
   const [internalSecureVisible, setInternalSecureVisible] = useState(false);
   const focusProgress = useSharedValue(0);
+  const fieldRef = useRef<View>(null);
   const isControlledSecure = secureVisible !== undefined;
   const passwordVisible = isControlledSecure ? secureVisible : internalSecureVisible;
 
@@ -154,12 +157,14 @@ export function AuthTextField({
         flexShrink: 0,
       },
       toggle: {
-        width: isLight ? day.fieldIconSlot : night.fieldIconSlot,
-        height: isLight ? day.fieldIconSlot : night.fieldIconSlot,
+        width: 44,
+        height: 44,
+        marginRight: -8,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: 'transparent',
         flexShrink: 0,
+        ...(Platform.OS === 'web' ? ({ touchAction: 'manipulation', cursor: 'pointer' } as object) : null),
       },
       errorSlot: {
         minHeight: 16,
@@ -228,6 +233,29 @@ export function AuthTextField({
     }
   }, [error, focusProgress, isLight]);
 
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !onChangeText) return;
+    const host = fieldRef.current as unknown as { querySelector?: (selector: string) => HTMLInputElement | null } | null;
+    const node = host?.querySelector?.('input') ?? null;
+    if (!node || typeof node.addEventListener !== 'function') return;
+    const sync = () => {
+      if (typeof node.value === 'string' && node.value !== (value ?? '')) {
+        onChangeText(node.value);
+      }
+    };
+    const schedule = () => {
+      window.setTimeout(sync, 0);
+    };
+    node.addEventListener('input', schedule);
+    node.addEventListener('change', schedule);
+    const timer = window.setTimeout(sync, 250);
+    return () => {
+      window.clearTimeout(timer);
+      node.removeEventListener('input', schedule);
+      node.removeEventListener('change', schedule);
+    };
+  }, [onChangeText, value]);
+
   const nightIconColor = night.fieldIconColor;
   const dayIconColor = day.goldAccent;
 
@@ -238,6 +266,8 @@ export function AuthTextField({
       </View>
       <TextInput
         {...inputProps}
+        value={value}
+        onChangeText={onChangeText}
         accessibilityLabel={accessibilityLabel ?? (typeof placeholder === 'string' ? placeholder : undefined)}
         placeholder={placeholder}
         style={[styles.input, style]}
@@ -250,8 +280,12 @@ export function AuthTextField({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
           android_ripple={{ color: 'rgba(221, 185, 69, 0.12)' }}
+          onPressIn={(event) => {
+            const native = event.nativeEvent as { preventDefault?: () => void };
+            native.preventDefault?.();
+          }}
           onPress={() => {
             if (onToggleSecure) {
               onToggleSecure();
@@ -270,7 +304,7 @@ export function AuthTextField({
   );
 
   return (
-    <View style={styles.fieldWrap}>
+    <View ref={fieldRef} style={styles.fieldWrap}>
       {isLight ? (
         <Animated.View
           style={[

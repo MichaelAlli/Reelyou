@@ -30,7 +30,6 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: isLight ? 'rgba(8, 16, 42, 0.48)' : tokens.gold,
-        opacity: disabled || loading ? 0.52 : 1,
         ...(isLight
           ? Platform.select({
               ios: {
@@ -40,7 +39,9 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
                 shadowRadius: 4,
               },
               android: { elevation: 2 },
-              web: { boxShadow: '0 2px 5px rgba(184, 148, 31, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.34)' } as object,
+              web: {
+                boxShadow: '0 2px 5px rgba(184, 148, 31, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.34)',
+              } as object,
               default: {},
             })
           : null),
@@ -111,6 +112,19 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
     transform: [{ scale: pressScale.value }],
   }));
 
+  const ready = !disabled && !loading;
+  // Opacity must stay outside useThemedStyles. That hook memoizes on theme tokens only,
+  // so a disabled first render otherwise keeps the faded look after the form is valid.
+  const readyStyle = {
+    opacity: ready ? 1 : 0.52,
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: ready ? 'pointer' : 'default',
+          touchAction: 'manipulation',
+        } as object)
+      : null),
+  };
+
   const labelColor = isLight ? day.navyText : '#050818';
   const dayGradient = ['#F6DC92', '#F0D078', '#DDB945', '#A67C00'] as const;
   const dayGradientLocations = [0, 0.14, 0.5, 1] as const;
@@ -139,7 +153,7 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
         onPress={onPress}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        style={[styles.pressable, animatedPressStyle]}>
+        style={[styles.pressable, readyStyle, animatedPressStyle]}>
         <LinearGradient
           colors={[...dayGradient]}
           locations={[...dayGradientLocations]}
@@ -173,7 +187,7 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
       accessibilityState={{ disabled: disabled || loading }}
       disabled={disabled || loading}
       onPress={onPress}
-      style={({ pressed }) => [styles.pressable, pressed && !disabled && { opacity: 0.88 }]}>
+      style={({ pressed }) => [styles.pressable, readyStyle, pressed && ready && { opacity: 0.88 }]}>
       <LinearGradient colors={[...gradientColors]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.nightGradient}>
         {loading ? (
           <ActivityIndicator color={labelColor} style={{ flex: 1 }} />

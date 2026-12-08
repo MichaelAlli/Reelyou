@@ -63,7 +63,6 @@ export function LogInDayScreen() {
     authError,
     signIn,
     goToForgotPassword,
-    restoringSession,
   } = useReelyouSignIn();
 
   useEffect(() => {
@@ -171,8 +170,8 @@ export function LogInDayScreen() {
           <AuthPrimaryButton
             label={AuthCopy.logInButton}
             onPress={() => void signIn()}
-            disabled={!canSubmit || restoringSession}
-            loading={isSubmitting || restoringSession}
+            disabled={!canSubmit}
+            loading={isSubmitting}
           />
         </View>
 

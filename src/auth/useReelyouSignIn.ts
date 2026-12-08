@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { mapAuthErrorToMessage } from '@/auth/authErrorMessages';
 import { resolvePostLoginRoute } from '@/auth/resolvePostLoginRoute';
@@ -9,7 +10,7 @@ import { loadRememberMePreference } from '@/auth/reellyouAuthPersistence';
 import { useLogInForm } from '@/hooks/use-log-in-form';
 import { useOnboarding } from '@/onboarding';
 import { useQaPreviewMode } from '@/qa/QaPreviewContext';
-import { isLogInFormValid } from '@/utils/logInValidation';
+import { isLogInActionable } from '@/utils/logInValidation';
 
 export function useReelyouSignIn() {
   const router = useRouter();
@@ -61,10 +62,37 @@ export function useReelyouSignIn() {
     });
   }, [form.updateField]);
 
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const sync = () => {
+      const email = document.querySelector('input[type="email"]');
+      const password =
+        document.querySelector('input[type="password"]') ??
+        document.querySelector('input[autocomplete="current-password"]');
+      if (email instanceof HTMLInputElement && email.value !== form.values.email) {
+        form.updateField('email', email.value);
+      }
+      if (password instanceof HTMLInputElement && password.value !== form.values.password) {
+        form.updateField('password', password.value);
+      }
+    };
+    const schedule = () => {
+      window.setTimeout(sync, 0);
+    };
+    document.addEventListener('input', schedule, true);
+    document.addEventListener('change', schedule, true);
+    const timer = window.setTimeout(sync, 300);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('input', schedule, true);
+      document.removeEventListener('change', schedule, true);
+    };
+  }, [form.updateField, form.values.email, form.values.password]);
+
   const signIn = useCallback(async () => {
     form.markTouched('email');
     form.markTouched('password');
-    if (!isLogInFormValid(form.values)) return;
+    if (!isLogInActionable(form.values)) return;
 
     if (!auth.configured) {
       return;

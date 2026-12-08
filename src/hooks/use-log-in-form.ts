@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import {
+  isLogInActionable,
   isLogInFormValid,
   validateLogInField,
   type LogInFieldErrors,
@@ -32,7 +33,7 @@ export function useLogInForm() {
     return next;
   }, [touched, values]);
 
-  const canSubmit = isLogInFormValid(values) && !isSubmitting;
+  const canSubmit = isLogInActionable(values) && !isSubmitting;
 
   const updateField = useCallback(
     <K extends keyof LogInFormValues>(field: K, value: LogInFormValues[K]) => {
