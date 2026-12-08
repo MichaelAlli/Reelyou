@@ -9,6 +9,7 @@ import { ScreenLayout } from '@/components/ScreenLayout';
 import { SectionHeader } from '@/components/SectionHeader';
 import { SkyPreviewCard } from '@/components/SkyPreviewCard';
 import { TabPill } from '@/components/TabPill';
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useThemedStyles } from '@/theme/useTheme';
 import {
@@ -108,7 +109,7 @@ export function OrbitScreen() {
       {['My Orbit', 'Skies I Follow', 'Closest Connections', 'Suggested Paths Crossing'].map((section) => (
         <View key={section}>
           <SectionHeader title={section} />
-          {orbitUsers.slice(0, 3).map((user) => (
+          {(areSyntheticMemberFixturesEnabled() ? orbitUsers.slice(0, 3) : []).map((user) => (
             <GlassCard key={`${section}-${user.id}`} style={styles.orbitCard}>
               <View style={styles.orbitRow}>
                 <OrbitAvatar user={user} size="md" showLabel={false} />
@@ -151,7 +152,7 @@ export function HumanPotentialMapScreen() {
 
       <SectionHeader title="Skies I Follow" />
       <View style={styles.avatarRowWrap}>
-        {orbitUsers.slice(0, 3).map((user) => (
+        {(areSyntheticMemberFixturesEnabled() ? orbitUsers.slice(0, 3) : []).map((user) => (
           <OrbitAvatar
             key={user.id}
             user={user}
@@ -161,7 +162,7 @@ export function HumanPotentialMapScreen() {
       </View>
 
       <SectionHeader title="Suggested Skies" />
-      {suggestedSkies.map((user) => (
+      {(areSyntheticMemberFixturesEnabled() ? suggestedSkies : []).map((user) => (
         <Pressable key={user.id} onPress={() => router.push(`/public-sky?id=${user.id}` as never)}>
           <GlassCard style={{ marginBottom: Spacing.sm }}>
             <View style={styles.orbitRow}>
@@ -175,12 +176,16 @@ export function HumanPotentialMapScreen() {
         </Pressable>
       ))}
 
-      <SectionHeader title="Paths Crossing" />
-      <GlassCard glow="purple">
-        <Text style={styles.previewSub}>
-          3 people in your orbit share themes of {filter} — explore their skies.
-        </Text>
-      </GlassCard>
+      {areSyntheticMemberFixturesEnabled() ? (
+        <>
+          <SectionHeader title="Paths Crossing" />
+          <GlassCard glow="purple">
+            <Text style={styles.previewSub}>
+              3 people in your orbit share themes of {filter} — explore their skies.
+            </Text>
+          </GlassCard>
+        </>
+      ) : null}
     </ScreenLayout>
   );
 }

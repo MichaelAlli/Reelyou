@@ -15,7 +15,7 @@ import { BottomNav } from '@/components/BottomNav';
 import { useReelyouConnect } from '@/connect/ReelyouConnectProvider';
 import { SkyFriendsCopy } from '@/constants/skyFriendsCopy';
 import { Fonts, TabBarHeight } from '@/constants/theme';
-import { isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
+import { areSyntheticMemberFixturesEnabled, isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
 import { useSessionUserId } from '@/auth/useSessionUserId';
 import { orbitUsers } from '@/data/mockData';
 import { EXPLORE_DEMO_PROFILES, isExploreDemoOwnerId } from '@/explore/exploreDemoSkies';
@@ -35,6 +35,7 @@ type TabId = 'friends' | 'following' | 'followers' | 'shared';
 
 function displayName(userId: string, selfId: string, selfName: string): string {
   if (selfId && userId === selfId) return selfName;
+  if (!areSyntheticMemberFixturesEnabled()) return userId;
   if (isExploreDemoOwnerId(userId)) return EXPLORE_DEMO_PROFILES[userId].name;
   if (isDemoVisitorMutualProfileOwner(userId)) return 'Sam Ortiz';
   const demoMutualName = resolveDemoMutualConnectionDisplayName(userId);

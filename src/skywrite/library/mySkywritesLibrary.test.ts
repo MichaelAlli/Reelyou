@@ -33,6 +33,7 @@ const recent = buildAuthoredLibraryRows({
   localPosts: [authored],
   library: EMPTY_SKYWRITE_LIBRARY_STATE,
   tab: 'recent',
+  ownerUserId: 'user-michael',
 });
 assert(recent.length === 1, 'recent includes authored skywrite');
 
@@ -44,6 +45,7 @@ const archived = buildAuthoredLibraryRows({
   localPosts: [authored],
   library: archivedState,
   tab: 'archived',
+  ownerUserId: 'user-michael',
 });
 assert(archived.length === 1, 'archived tab lists archived item');
 
@@ -51,6 +53,7 @@ const contributed = buildContributedLibraryRows({
   localPosts: ORBIT_PROFILE_SKYWRITE_FIXTURES['orbit-jordan'] ?? [],
   library: EMPTY_SKYWRITE_LIBRARY_STATE,
   followGraph: EMPTY_SKY_FOLLOW_GRAPH,
+  ownerUserId: 'user-michael',
   responses: [
     {
       responseId: 'resp-1',

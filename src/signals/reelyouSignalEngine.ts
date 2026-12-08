@@ -1,3 +1,4 @@
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import { directMessagesEnabled } from '@/constants/betaFeatures';
 import { orbitUsers } from '@/data/mockData';
 import { otherParticipantId } from '@/messages/messagesCanonical';
@@ -21,6 +22,7 @@ const MAX_SIGNALS = 8;
 const QUIET_MAX_SIGNALS = 3;
 
 function userName(userId: string): string {
+  if (!areSyntheticMemberFixturesEnabled()) return 'Connection';
   return orbitUsers.find((u) => u.id === userId)?.name ?? 'Connection';
 }
 
