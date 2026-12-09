@@ -276,6 +276,7 @@ interface OnboardingContextValue {
   setProfileSkyAreaShortcutIds: (ids: SkyAreaCategoryId[]) => void;
   /** Remove renderable body/media for a skywrite id — pairs with library tombstone on delete. */
   stripSkywriteContentForDeletion: (skywriteId: string) => void;
+  removeSkywriteById: (skywriteId: string) => void;
   addSkywriteToYourJourney: (skywriteId: string) => Promise<{ ok: boolean }>;
   /** Transient handoff for Skywrite → My Sky animation and arrival. */
   skyArrivalHandoff: SkyArrivalHandoff | null;
@@ -1260,6 +1261,17 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const removeSkywriteById = useCallback((skywriteId: string) => {
+    setSkywritesState((current) => {
+      const posts = current.posts.filter((post) => post.id !== skywriteId);
+      if (posts.length === current.posts.length) return current;
+      const next: SkywritesState = { posts };
+      skywritesRef.current = next;
+      void saveSkywrites(next);
+      return next;
+    });
+  }, []);
+
   const stripSkywriteContentForDeletion = useCallback((skywriteId: string) => {
     setSkywritesState((current) => {
       let changed = false;
@@ -1350,6 +1362,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       profileSkyAreaShortcutIds,
       setProfileSkyAreaShortcutIds,
       stripSkywriteContentForDeletion,
+      removeSkywriteById,
       addSkywriteToYourJourney,
       skyArrivalHandoff,
       setSkyArrivalHandoff,
@@ -1427,6 +1440,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       profileSkyAreaShortcutIds,
       setProfileSkyAreaShortcutIds,
       stripSkywriteContentForDeletion,
+      removeSkywriteById,
       addSkywriteToYourJourney,
       skyArrivalHandoff,
       setSkyArrivalHandoff,

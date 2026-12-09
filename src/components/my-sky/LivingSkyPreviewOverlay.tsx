@@ -3,7 +3,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
-  Animated,
   AppState,
   Platform,
   Pressable,
@@ -22,27 +21,16 @@ import { preserveQaPreviewRedirectHref } from '@/qa/preserveQaPreviewRedirectHre
 import { useLivingSkyHighlightPreference } from '@/mySky/livingPreview/livingSkyFeaturedDraft';
 import { placeLivingSkyPreview } from '@/mySky/livingPreview/livingSkyPreviewPlacement';
 import {
-  createLivingSkyCycleState,
   livingSkyPreviewIndexAfterStep,
-  livingSkyRotationEnabled,
   livingSkySideNavRects,
-  nextLivingSkyPreviewIndex,
-  LIVING_SKY_PREVIEW_FADE_MS,
   LIVING_SKY_PREVIEW_INTERVAL_MS,
-  type LivingSkyCycleState,
-  type LivingSkyPreviewDrive,
   type LivingSkyPreviewStep,
 } from '@/mySky/livingPreview/livingSkyPreviewRotation';
-import {
-  clearLivingSkyPreviewReturn,
-  saveLivingSkyPreviewReturn,
-  takeLivingSkyPreviewReturn,
-} from '@/mySky/livingPreview/livingSkyPreviewSession';
 import {
   resolveLivingSkyPreviewTarget,
   selectLivingSkyFeaturedMoments,
 } from '@/mySky/livingPreview/livingSkyPreviewSelection';
-import type { LivingSkyPreviewStarRef } from '@/mySky/livingPreview/livingSkyPreviewTypes';
+import type { LivingSkyPreviewMoment, LivingSkyPreviewStarRef } from '@/mySky/livingPreview/livingSkyPreviewTypes';
 import { isModerationContentSuppressedSync } from '@/moderation/moderationContentRegistry';
 import { isFollowingSkyUser } from '@/social/skyFollow/skyFollowLogic';
 import { openSkywritePostView } from '@/skywrite/openSkywritePostView';
@@ -56,20 +44,16 @@ interface LivingSkyPreviewOverlayProps {
   stars: readonly LivingSkyPreviewStarRef[];
   posts: readonly SkywriteRecord[];
   ownerId: string;
-  /** Normalized points that must stay clear, such as the identity star. */
   protectedPoints?: readonly { x: number; y: number }[];
-  /** Pixels at the bottom of this canvas that overlap a dock or tab bar. */
   bottomClearance?: number;
-  /** Snapshot is on screen and the app is the active view. */
   active?: boolean;
-  /** User is scrolling, opening a sheet, or exploring stars. */
   paused?: boolean;
-  /**
-   * undefined: owner's device draft when this viewer owns the sky.
-   * null: automatic.
-   * list: explicit ids for this sky (still privacy-filtered). QA only when not the owner.
-   */
   featuredIdsOverride?: readonly string[] | null;
+}
+
+function momentAt(moments: readonly LivingSkyPreviewMoment[], activePostId: string | null) {
+  if (moments.length === 0) return null;
+  return moments.find((item) => item.postId === activePostId) ?? moments[0];
 }
 
 function LivingSkyPreviewOverlayComponent({
@@ -103,17 +87,7 @@ function LivingSkyPreviewOverlayComponent({
   const [holding, setHolding] = useState(false);
   const [screenFocused, setScreenFocused] = useState(true);
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [index, setIndex] = useState(0);
-  const [drive, setDrive] = useState<LivingSkyPreviewDrive>('auto');
-  const [manualTick, setManualTick] = useState(0);
-  const [cycle, setCycle] = useState<LivingSkyCycleState>(createLivingSkyCycleState);
-  const driveRef = useRef(drive);
-  const pendingStepRef = useRef<LivingSkyPreviewStep | null>(null);
-  const transitionRef = useRef(false);
-  driveRef.current = drive;
-  const cycleRef = useRef(cycle);
-  const opacity = useRef(new Animated.Value(1)).current;
-  const countRef = useRef(0);
+  const [activePostId, setActivePostId] = useState<string | null>(null);
   const openedRef = useRef(false);
 
   useEffect(() => {
@@ -197,157 +171,22 @@ function LivingSkyPreviewOverlayComponent({
     ],
   );
 
-  const momentKey = selection.moments.map((moment) => moment.postId).join('|');
   const moments = selection.moments;
-  countRef.current = moments.length;
-  const safeIndex = moments.length === 0 ? 0 : index % moments.length;
-  const moment = moments[safeIndex] ?? null;
-
-  const leftSkyRef = useRef(false);
-
-  useEffect(() => {
-    const restored = takeLivingSkyPreviewReturn(ownerId);
-    if (restored) {
-      const shown = createLivingSkyCycleState();
-      shown.index = restored.index;
-      driveRef.current = restored.drive;
-      cycleRef.current = shown;
-      setDrive(restored.drive);
-      setIndex(restored.index);
-      setCycle(shown);
-      opacity.setValue(1);
-      return;
-    }
-    if (driveRef.current === 'manual') {
-      const shown = createLivingSkyCycleState();
-      const maxIndex = Math.max(moments.length - 1, 0);
-      shown.index = Math.min(cycleRef.current.index, maxIndex);
-      cycleRef.current = shown;
-      setIndex(shown.index);
-      setCycle(shown);
-      return;
-    }
-    const reset = createLivingSkyCycleState();
-    driveRef.current = 'auto';
-    cycleRef.current = reset;
-    setDrive('auto');
-    setCycle(reset);
-    setIndex(0);
-    opacity.setValue(1);
-  }, [momentKey, moments.length, opacity, ownerId]);
-
+  const moment = momentAt(moments, activePostId);
   const reducedMotion =
     systemReducedMotion || preferences.accessibilityPreferences.preferReducedMotion;
-  const rotationPaused = paused || holding || !active || !screenFocused || !appActive || !pageVisible;
-  const autoOn = livingSkyRotationEnabled({
-    count: moments.length,
-    paused: rotationPaused,
-    reducedMotion,
-    drive,
-  });
+  const rotationPaused =
+    paused || holding || !active || !screenFocused || !appActive || !pageVisible || reducedMotion;
 
   useEffect(() => {
-    if (!autoOn) return;
-    let holdTimer: ReturnType<typeof setTimeout> | null = null;
-    let fadeTimer: ReturnType<typeof setTimeout> | null = null;
-    let cancelled = false;
-    const clearTimers = () => {
-      if (holdTimer) clearTimeout(holdTimer);
-      if (fadeTimer) clearTimeout(fadeTimer);
-      holdTimer = null;
-      fadeTimer = null;
-    };
-    const fadeMs = reducedMotion ? 0 : LIVING_SKY_PREVIEW_FADE_MS;
-    const arm = () => {
-      clearTimers();
-      if (cancelled || driveRef.current !== 'auto') return;
-      opacity.setValue(1);
-      holdTimer = setTimeout(() => {
-        if (cancelled || driveRef.current !== 'auto') return;
-        Animated.timing(opacity, {
-          toValue: 0,
-          duration: fadeMs,
-          useNativeDriver: true,
-        }).start();
-        fadeTimer = setTimeout(() => {
-          if (cancelled || driveRef.current !== 'auto') return;
-          const nextIndex = nextLivingSkyPreviewIndex(cycleRef.current.index, countRef.current);
-          const shown = createLivingSkyCycleState();
-          shown.index = nextIndex;
-          cycleRef.current = shown;
-          setIndex(nextIndex);
-          setCycle(shown);
-          opacity.setValue(0);
-          Animated.timing(opacity, {
-            toValue: 1,
-            duration: fadeMs,
-            useNativeDriver: true,
-          }).start();
-          fadeTimer = setTimeout(() => {
-            if (!cancelled && driveRef.current === 'auto') arm();
-          }, fadeMs);
-        }, fadeMs);
-      }, LIVING_SKY_PREVIEW_INTERVAL_MS);
-    };
-    arm();
-    return () => {
-      cancelled = true;
-      clearTimers();
-      opacity.stopAnimation();
-    };
-  }, [autoOn, momentKey, opacity, reducedMotion]);
-
-  useEffect(() => {
-    const step = pendingStepRef.current;
-    if (step == null || drive !== 'manual') return;
-    pendingStepRef.current = null;
-    if (countRef.current <= 1) return;
-    let cancelled = false;
-    let swapTimer: ReturnType<typeof setTimeout> | null = null;
-    let doneTimer: ReturnType<typeof setTimeout> | null = null;
-    transitionRef.current = true;
-    const fadeMs = reducedMotion ? 0 : LIVING_SKY_PREVIEW_FADE_MS;
-    const nextIndex = livingSkyPreviewIndexAfterStep(cycleRef.current.index, countRef.current, step);
-    opacity.stopAnimation();
-    Animated.timing(opacity, {
-      toValue: 0,
-      duration: fadeMs,
-      useNativeDriver: true,
-    }).start();
-    swapTimer = setTimeout(() => {
-      if (cancelled) return;
-      const shown = createLivingSkyCycleState();
-      shown.index = nextIndex;
-      cycleRef.current = shown;
-      setIndex(nextIndex);
-      setCycle(shown);
-      opacity.setValue(0);
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: fadeMs,
-        useNativeDriver: true,
-      }).start();
-      doneTimer = setTimeout(() => {
-        if (!cancelled) transitionRef.current = false;
-      }, fadeMs);
-    }, fadeMs);
-    return () => {
-      cancelled = true;
-      if (swapTimer) clearTimeout(swapTimer);
-      if (doneTimer) clearTimeout(doneTimer);
-      transitionRef.current = false;
-    };
-  }, [drive, manualTick, opacity, reducedMotion]);
-
-  const stepManual = (step: LivingSkyPreviewStep) => {
-    if (moments.length <= 1 || transitionRef.current) return;
-    pendingStepRef.current = step;
-    if (driveRef.current !== 'manual') {
-      driveRef.current = 'manual';
-      setDrive('manual');
-    }
-    setManualTick((value) => value + 1);
-  };
+    if (!moment || moments.length < 2 || rotationPaused) return;
+    const ids = moments.map((item) => item.postId);
+    const timer = setTimeout(() => {
+      const index = Math.max(0, ids.indexOf(moment.postId));
+      setActivePostId(ids[livingSkyPreviewIndexAfterStep(index, ids.length, 1)]);
+    }, LIVING_SKY_PREVIEW_INTERVAL_MS);
+    return () => clearTimeout(timer);
+  }, [moment, moments, rotationPaused]);
 
   useEffect(() => {
     if (!active) return;
@@ -357,46 +196,20 @@ function LivingSkyPreviewOverlayComponent({
   useFocusEffect(
     useCallback(() => {
       setScreenFocused(true);
-      setHolding(false);
-      const restored = takeLivingSkyPreviewReturn(ownerId);
-      if (restored) {
-        const shown = createLivingSkyCycleState();
-        shown.index = restored.index;
-        driveRef.current = restored.drive;
-        cycleRef.current = shown;
-        setDrive(restored.drive);
-        setIndex(restored.index);
-        setCycle(shown);
-        opacity.setValue(1);
-      } else if (leftSkyRef.current) {
-        const reset = createLivingSkyCycleState();
-        driveRef.current = 'auto';
-        cycleRef.current = reset;
-        setDrive('auto');
-        setIndex(0);
-        setCycle(reset);
-        opacity.setValue(1);
-      }
-      leftSkyRef.current = false;
       openedRef.current = false;
-      return () => {
-        setScreenFocused(false);
-        if (openedRef.current) {
-          saveLivingSkyPreviewReturn({
-            ownerId,
-            drive: driveRef.current,
-            index: cycleRef.current.index,
-          });
-          leftSkyRef.current = false;
-        } else {
-          clearLivingSkyPreviewReturn(ownerId);
-          leftSkyRef.current = true;
-        }
-      };
-    }, [opacity, ownerId]),
+      setHolding(false);
+      return () => setScreenFocused(false);
+    }, []),
   );
 
-  if (!moment || layoutWidth <= 0 || layoutHeight <= 0 || cycle.phase === 'hidden') return null;
+  const stepManual = (step: LivingSkyPreviewStep) => {
+    if (!moment || moments.length < 2) return;
+    const ids = moments.map((item) => item.postId);
+    const index = Math.max(0, ids.indexOf(moment.postId));
+    setActivePostId(ids[livingSkyPreviewIndexAfterStep(index, ids.length, step)]);
+  };
+
+  if (!moment || layoutWidth <= 0 || layoutHeight <= 0) return null;
 
   const frame = placeLivingSkyPreview({
     starX: moment.starX,
@@ -478,8 +291,9 @@ function LivingSkyPreviewOverlayComponent({
           style={[styles.sideTarget, rect, webPanStyle]}
         />
       ))}
-      <Animated.View
+      <View
         pointerEvents="box-none"
+        testID="living-sky-preview-circle"
         style={[
           styles.circleWrap,
           {
@@ -488,7 +302,6 @@ function LivingSkyPreviewOverlayComponent({
             width: frame.diameter,
             height: frame.diameter,
             borderRadius: frame.diameter / 2,
-            opacity,
             borderColor: moment.starColor,
             boxShadow: `0 0 16px ${glow}`,
           },
@@ -501,7 +314,6 @@ function LivingSkyPreviewOverlayComponent({
           onPressOut={() => {
             if (!openedRef.current) setHolding(false);
           }}
-          testID="living-sky-preview-circle"
           style={[styles.circle, { borderRadius: frame.diameter / 2 }]}>
           {moment.presentation === 'text' ? (
             <View style={styles.textFill}>
@@ -511,6 +323,7 @@ function LivingSkyPreviewOverlayComponent({
             </View>
           ) : moment.imageUri ? (
             <Image
+              key={moment.postId}
               source={{ uri: moment.imageUri }}
               style={styles.image}
               contentFit="cover"
@@ -530,7 +343,7 @@ function LivingSkyPreviewOverlayComponent({
             </View>
           )}
         </Pressable>
-      </Animated.View>
+      </View>
     </View>
   );
 }

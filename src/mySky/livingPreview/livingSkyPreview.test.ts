@@ -234,7 +234,7 @@ assert.equal(shouldCycleLivingSkyPreviews(3, false, false), true);
 assert.equal(shouldCycleLivingSkyPreviews(3, true, false), false);
 assert.equal(shouldCycleLivingSkyPreviews(3, false, true), false);
 assert.equal(nextLivingSkyPreviewIndex(2, 3), 0);
-assert.equal(LIVING_SKY_PREVIEW_INTERVAL_MS, 4000);
+assert.equal(LIVING_SKY_PREVIEW_INTERVAL_MS, 3000);
 
 const cleared: number[] = [];
 let timers = 0;
@@ -447,7 +447,7 @@ const stopRotation = bindLivingSkyPreviewRotation({
 assert.equal(intervals, 1);
 stopRotation();
 assert.equal(intervals, 0);
-assert.equal(LIVING_SKY_PREVIEW_INTERVAL_MS, 4000);
+assert.equal(LIVING_SKY_PREVIEW_INTERVAL_MS, 3000);
 assert.equal(
   livingSkyRotationEnabled({ count: 3, paused: false, reducedMotion: false, drive: 'auto' }),
   true,

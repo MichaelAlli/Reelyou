@@ -1,5 +1,5 @@
-/** Visible time for one circular preview before the fade. */
-export const LIVING_SKY_PREVIEW_INTERVAL_MS = 4000;
+/** Visible time for the one preview circle before it moves to the next star. */
+export const LIVING_SKY_PREVIEW_INTERVAL_MS = 3000;
 
 export const LIVING_SKY_PREVIEW_FADE_MS = 320;
 
