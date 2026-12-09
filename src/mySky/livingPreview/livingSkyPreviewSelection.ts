@@ -204,6 +204,14 @@ function selectAutomatic(eligible: readonly EligibleMoment[], nowMs: number): El
   return pickInOrder([anchor, ...fresh, ...rotateFrom(older, windowId)]);
 }
 
+/** Use a resolved library record when the signed photo or cover is ready. */
+export function postsWithResolvedPreviewMedia(
+  posts: readonly SkywriteRecord[],
+  resolvedById: Readonly<Record<string, SkywriteRecord>>,
+): SkywriteRecord[] {
+  return posts.map((post) => resolvedById[post.id] ?? post);
+}
+
 /** Persistent Skywrite moments for the living preview. Does not create stars or posts. */
 export function selectLivingSkyFeaturedMoments(
   input: LivingSkyPreviewSelectionInput,

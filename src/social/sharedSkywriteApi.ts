@@ -1,6 +1,7 @@
 import { authenticatedReellyouFetch } from '@/backend/authenticatedReellyouFetch';
 import { isSharedSocialPersistenceEnabled } from '@/social/sharedSocialApi';
 import { buildRemoteAssetPlaceholderUri } from '@/social/sharedMediaConstants';
+import { skywriteDeleteSucceeded } from '@/social/skywriteDeleteResult';
 import { mergeServerRetentionOntoRecord } from '@/skywrite/library/skywriteLibraryRetention';
 import type { SkywriteRecord, SkywriteMediaMode } from '@/skywrite/types';
 import type { Mood, Privacy } from '@/types';
@@ -215,5 +216,13 @@ export async function deleteSkywriteOnServer(skywriteId: string): Promise<boolea
     `/v1/content/skywrites/${encodeURIComponent(skywriteId)}`,
     { method: 'DELETE' },
   );
-  return Boolean(res?.ok);
+  if (!res?.ok) return false;
+  let bodyOk: boolean | undefined;
+  try {
+    const body = (await res.json()) as { ok?: boolean };
+    bodyOk = body?.ok;
+  } catch {
+    bodyOk = undefined;
+  }
+  return skywriteDeleteSucceeded(true, bodyOk);
 }

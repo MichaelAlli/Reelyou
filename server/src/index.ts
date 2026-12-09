@@ -750,7 +750,8 @@ const server = createServer(async (req, res) => {
     const session = requireAuth(req, res, origin);
     if (!session) return;
     const skywriteId = url.pathname.split('/')[4] ?? '';
-    sendJson(res, 200, await handleDeleteSkywrite(session.userId, skywriteId), origin);
+    const deleted = await handleDeleteSkywrite(session.userId, skywriteId);
+    sendJson(res, deleted.ok ? 200 : 404, deleted, origin);
     return;
   }
 

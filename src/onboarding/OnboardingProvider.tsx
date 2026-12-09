@@ -119,6 +119,7 @@ import {
   applyPublishRetentionFields,
 } from '@/skywrite/library/skywriteLibraryRetention';
 import { mergeOwnerSkywritePosts } from '@/skywrite/library/mergeOwnerSkywritePosts';
+import { loadSkywriteLibraryState } from '@/skywrite/library/skywriteLibraryPersistence';
 import { isSharedSocialPersistenceEnabled } from '@/social/sharedSocialApi';
 import { setActiveStorageUserId } from '@/storage/scopedAsyncStorage';
 import {
@@ -526,9 +527,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     const registry = await loadPlaySkySequenceRegistry();
     await savePlaySkySequenceRegistry(mergeServerSkyreelIntoRegistry(registry, serverRows));
     cacheRemoteSkywrites(authorUserId, remote);
+    const library = await loadSkywriteLibraryState();
+    const omittedIds = new Set(Object.keys(library.deletionTombstonesBySkywriteId));
     setSkywritesState((current) => {
       const merged: SkywritesState = {
-        posts: mergeOwnerSkywritePosts(current.posts, remote),
+        posts: mergeOwnerSkywritePosts(current.posts, remote, omittedIds),
       };
       skywritesRef.current = merged;
       void saveSkywrites(merged);

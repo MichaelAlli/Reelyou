@@ -120,14 +120,17 @@ function mergePublishedMedia(local: SkywriteMedia, remote: SkywriteMedia): Skywr
 export function mergeOwnerSkywritePosts(
   localPosts: readonly SkywriteRecord[],
   remotePosts: readonly SkywriteRecord[],
+  omittedIds?: ReadonlySet<string>,
 ): SkywriteRecord[] {
   const byId = new Map<string, SkywriteRecord>();
   for (const post of localPosts) {
     if (isFrontendFixtureSkywrite(post)) continue;
+    if (omittedIds?.has(post.id)) continue;
     byId.set(post.id, post);
   }
   for (const remote of remotePosts) {
     if (isFrontendFixtureSkywrite(remote)) continue;
+    if (omittedIds?.has(remote.id)) continue;
     const existing = byId.get(remote.id);
     if (!existing) {
       byId.set(remote.id, remote);

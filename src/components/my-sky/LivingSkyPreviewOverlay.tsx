@@ -22,14 +22,18 @@ import { useLivingSkyHighlightPreference } from '@/mySky/livingPreview/livingSky
 import { placeLivingSkyPreview } from '@/mySky/livingPreview/livingSkyPreviewPlacement';
 import {
   livingSkyPreviewIndexAfterStep,
+  livingSkyRotationWatchKey,
   livingSkySideNavRects,
   LIVING_SKY_PREVIEW_INTERVAL_MS,
   type LivingSkyPreviewStep,
 } from '@/mySky/livingPreview/livingSkyPreviewRotation';
 import {
+  postsWithResolvedPreviewMedia,
   resolveLivingSkyPreviewTarget,
   selectLivingSkyFeaturedMoments,
 } from '@/mySky/livingPreview/livingSkyPreviewSelection';
+import { resolveSkywriteLibraryPreviewRecord } from '@/social/resolveSkywriteRemoteMedia';
+import { recordNeedsLibraryPreviewResolve } from '@/social/resolveSkywriteRemoteMedia';
 import type { LivingSkyPreviewMoment, LivingSkyPreviewStarRef } from '@/mySky/livingPreview/livingSkyPreviewTypes';
 import { isModerationContentSuppressedSync } from '@/moderation/moderationContentRegistry';
 import { isFollowingSkyUser } from '@/social/skyFollow/skyFollowLogic';
@@ -86,9 +90,11 @@ function LivingSkyPreviewOverlayComponent({
   const [pageVisible, setPageVisible] = useState(true);
   const [holding, setHolding] = useState(false);
   const [screenFocused, setScreenFocused] = useState(true);
-  const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [activePostId, setActivePostId] = useState<string | null>(null);
+  const [resolvedById, setResolvedById] = useState<Readonly<Record<string, SkywriteRecord>>>({});
   const openedRef = useRef(false);
+  const postsRef = useRef(posts);
+  postsRef.current = posts;
 
   useEffect(() => {
     let mounted = true;
@@ -119,13 +125,13 @@ function LivingSkyPreviewOverlayComponent({
   }, []);
 
   const unavailableIds = useMemo(() => {
-    const ids = new Set<string>(failedIds);
+    const ids = new Set<string>();
     for (const post of posts) {
       if (library.isContentDeleted(post.id) || library.isArchived(post.id)) ids.add(post.id);
       if (isModerationContentSuppressedSync('skywrite', post.id)) ids.add(post.id);
     }
     return ids;
-  }, [failedIds, library, posts]);
+  }, [library, posts]);
 
   const manualIds = useMemo(() => {
     if (featuredIdsOverride === null) return null;
@@ -135,16 +141,49 @@ function LivingSkyPreviewOverlayComponent({
   }, [featuredIdsOverride, highlightPreference.ids, highlightPreference.mode, viewerIsOwner]);
 
   const postClockKey = posts.map((post) => `${post.id}:${post.createdAt ?? ''}`).join('|');
+  const previewMediaKey = posts
+    .map(
+      (post) =>
+        `${post.id}:${post.media.photo?.uri ?? ''}:${post.media.photo?.remoteAssetId ?? ''}:${post.media.video?.thumbnailUri ?? ''}:${post.media.video?.remoteAssetId ?? ''}`,
+    )
+    .join('|');
+
+  useEffect(() => {
+    let cancelled = false;
+    const snapshot = postsRef.current;
+    void Promise.all(
+      snapshot.map(async (post) => {
+        if (!recordNeedsLibraryPreviewResolve(post)) return post;
+        try {
+          const resolved = await resolveSkywriteLibraryPreviewRecord(post);
+          return resolved.record;
+        } catch {
+          return post;
+        }
+      }),
+    ).then((next) => {
+      if (cancelled) return;
+      setResolvedById(Object.fromEntries(next.map((post) => [post.id, post])));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewMediaKey]);
   const [highlightNowMs, setHighlightNowMs] = useState(() => Date.now());
   useEffect(() => {
     setHighlightNowMs(Date.now());
   }, [postClockKey]);
 
+  const previewPosts = useMemo(
+    () => postsWithResolvedPreviewMedia(posts, resolvedById),
+    [posts, resolvedById],
+  );
+
   const selection = useMemo(
     () =>
       selectLivingSkyFeaturedMoments({
         stars,
-        posts,
+        posts: previewPosts,
         skyOwnerId: ownerId,
         viewerIsOwner,
         access: {
@@ -161,7 +200,7 @@ function LivingSkyPreviewOverlayComponent({
       manualIds,
       messages.blockedUserIds,
       ownerId,
-      posts,
+      previewPosts,
       skyFollowGraph,
       stars,
       highlightNowMs,
@@ -179,16 +218,17 @@ function LivingSkyPreviewOverlayComponent({
   const rotationPaused =
     paused || holding || !active || !screenFocused || !appActive || !pageVisible || reducedMotion;
 
+  const rotationKey = livingSkyRotationWatchKey(moment?.postId ?? null, momentIds, rotationPaused);
   useEffect(() => {
-    const ids = momentIds ? momentIds.split('|') : [];
-    if (!moment || ids.length < 2 || rotationPaused) return;
-    const currentId = moment.postId;
+    const [runState, currentId, idsJoined] = rotationKey.split('\u0001');
+    const ids = idsJoined ? idsJoined.split('|') : [];
+    if (runState !== 'run' || !currentId || ids.length < 2) return;
     const timer = setTimeout(() => {
       const index = Math.max(0, ids.indexOf(currentId));
       setActivePostId(ids[livingSkyPreviewIndexAfterStep(index, ids.length, 1)] ?? currentId);
     }, LIVING_SKY_PREVIEW_INTERVAL_MS);
     return () => clearTimeout(timer);
-  }, [moment, momentIds, rotationPaused]);
+  }, [rotationKey]);
 
   useEffect(() => {
     if (!active) return;
@@ -320,32 +360,19 @@ function LivingSkyPreviewOverlayComponent({
           {moment.presentation === 'text' ? (
             <View style={styles.textFill}>
               <Text style={styles.textBody} numberOfLines={5}>
-                {moment.text || 'Reflection'}
+                {moment.text}
               </Text>
             </View>
           ) : moment.imageUri ? (
             <Image
-              key={moment.postId}
+              key={`${moment.postId}:${moment.imageUri}`}
               source={{ uri: moment.imageUri }}
               style={styles.image}
               contentFit="cover"
               transition={0}
               accessibilityIgnoresInvertColors
-              onError={() => {
-                setFailedIds((current) => {
-                  const next = new Set(current);
-                  next.add(moment.postId);
-                  return next;
-                });
-              }}
             />
-          ) : (
-            <View style={styles.textFill}>
-              <Text style={styles.textBody} numberOfLines={5}>
-                {moment.text || 'Reflection'}
-              </Text>
-            </View>
-          )}
+          ) : null}
         </Pressable>
       </View>
     </View>

@@ -9,6 +9,9 @@ import {
   livingSkyPreviewDiameter,
   placeLivingSkyPreview,
 } from '@/mySky/livingPreview/livingSkyPreviewPlacement';
+import { buildRemoteAssetPlaceholderUri } from '@/social/sharedMediaConstants';
+import { skywriteDeleteSucceeded } from '@/social/skywriteDeleteResult';
+import { mergeOwnerSkywritePosts } from '@/skywrite/library/mergeOwnerSkywritePosts';
 import {
   beginLivingSkyFadeIn,
   beginLivingSkyFadeOut,
@@ -17,6 +20,7 @@ import {
   completeLivingSkyFadeOut,
   createLivingSkyCycleState,
   livingSkyPreviewIndexAfterStep,
+  livingSkyRotationWatchKey,
   livingSkySideNavRects,
   LIVING_SKY_PREVIEW_INTERVAL_MS,
   livingSkyRotationEnabled,
@@ -33,6 +37,7 @@ import { isFrontendFixtureSkywrite } from '@/skywrite/library/frontendFixtureSky
 import {
   livingSkyHighlightWindowId,
   resolveLivingSkyPreviewTarget,
+  postsWithResolvedPreviewMedia,
   selectLivingSkyFeaturedMoments,
 } from '@/mySky/livingPreview/livingSkyPreviewSelection';
 import type {
@@ -493,5 +498,92 @@ assert.equal(
   }),
   false,
 );
+
+const placeholderPhotos = [0, 1, 2].map((index) =>
+  post({
+    id: `photo-${index}`,
+    text: '',
+    mediaMode: 'photo',
+    createdAt: new Date(NOW - index * 60_000).toISOString(),
+    media: {
+      photo: { uri: buildRemoteAssetPlaceholderUri(`asset-${index}`) },
+      video: null,
+      audio: null,
+    },
+  }),
+);
+const unresolved = selectOwner(placeholderPhotos);
+assert.equal(unresolved.moments.length, 0, 'placeholder photos are not shown as text');
+const signed = ['https://cdn.example/a.jpg', 'https://cdn.example/b.jpg', 'https://cdn.example/c.jpg'];
+const resolvedPosts = postsWithResolvedPreviewMedia(
+  placeholderPhotos,
+  Object.fromEntries(
+    placeholderPhotos.map((entry, index) => [
+      entry.id,
+      {
+        ...entry,
+        media: {
+          ...entry.media,
+          photo: { uri: signed[index]! },
+        },
+      },
+    ]),
+  ),
+);
+const resolvedPreview = selectOwner(resolvedPosts);
+assert.equal(resolvedPreview.moments.length, 3);
+assert.deepEqual(
+  resolvedPreview.moments.map((moment) => moment.imageUri),
+  signed,
+);
+assert.ok(
+  resolvedPreview.moments.every((moment) => moment.presentation === 'photo'),
+  'resolved photos stay photos',
+);
+assert.ok(
+  resolvedPreview.moments.every((moment) => moment.text !== 'Reflection'),
+  'photo circles do not use the Reflection label',
+);
+const starPositions = new Map(resolvedPosts.map((entry, index) => [entry.id, { x: 0.2 + index * 0.2, y: 0.3 }]));
+const linked = selectLivingSkyFeaturedMoments({
+  stars: resolvedPosts.map((entry) => star(entry.id, starPositions.get(entry.id)!.x, 0.3)),
+  posts: resolvedPosts,
+  skyOwnerId: 'owner-a',
+  viewerIsOwner: true,
+  access: ownerAccess,
+  manualIds: null,
+  nowMs: NOW,
+});
+for (const moment of linked.moments) {
+  assert.equal(moment.postId.startsWith('photo-'), true);
+  assert.equal(moment.starX, starPositions.get(moment.postId)?.x);
+  assert.equal(moment.imageUri, signed[Number(moment.postId.slice('photo-'.length))]);
+}
+let activeId = linked.moments[0]!.postId;
+const seen = [activeId];
+for (let step = 0; step < 3; step += 1) {
+  const ids = linked.moments.map((moment) => moment.postId);
+  activeId = ids[livingSkyPreviewIndexAfterStep(ids.indexOf(activeId), ids.length, 1)]!;
+  seen.push(activeId);
+}
+assert.equal(new Set(seen.slice(0, 3)).size, 3);
+assert.equal(seen[3], seen[0]);
+const firstKey = livingSkyRotationWatchKey(linked.moments[0]!.postId, linked.moments.map((moment) => moment.postId).join('|'), false);
+const rerenderKey = livingSkyRotationWatchKey(
+  linked.moments.map((moment) => ({ ...moment }))[0]!.postId,
+  linked.moments.map((moment) => moment.postId).join('|'),
+  false,
+);
+assert.equal(firstKey, rerenderKey);
+assert.notEqual(
+  livingSkyRotationWatchKey(linked.moments[1]!.postId, linked.moments.map((moment) => moment.postId).join('|'), false),
+  firstKey,
+);
+assert.equal(skywriteDeleteSucceeded(true, true), true);
+assert.equal(skywriteDeleteSucceeded(true, false), false);
+assert.equal(skywriteDeleteSucceeded(false, true), false);
+const remainingAfterDelete = mergeOwnerSkywritePosts(resolvedPosts, resolvedPosts, new Set(['photo-1']));
+assert.equal(remainingAfterDelete.some((entry) => entry.id === 'photo-1'), false);
+assert.equal(remainingAfterDelete.length, 2);
 
 console.log('livingSkyPreview.test.ts ok');

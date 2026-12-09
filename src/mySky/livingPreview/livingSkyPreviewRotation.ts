@@ -1,6 +1,17 @@
 /** Visible time for the one preview circle before it moves to the next star. */
 export const LIVING_SKY_PREVIEW_INTERVAL_MS = 3000;
 
+/**
+ * Timer identity. A new moment object with the same post id must not restart the clock.
+ */
+export function livingSkyRotationWatchKey(
+  activePostId: string | null,
+  momentIds: string,
+  paused: boolean,
+): string {
+  return `${paused ? 'paused' : 'run'}\u0001${activePostId ?? ''}\u0001${momentIds}`;
+}
+
 export const LIVING_SKY_PREVIEW_FADE_MS = 320;
 
 export function shouldCycleLivingSkyPreviews(
