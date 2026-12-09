@@ -16,9 +16,21 @@ interface AuthPrimaryButtonProps {
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
+  /**
+   * Login on web only. Keeps the faded style, but still delivers one tap.
+   * Safari Password AutoFill can fill the fields while React still sees them
+   * as empty, and a natively disabled button swallows that tap.
+   */
+  allowPressWhileDisabled?: boolean;
 }
 
-export function AuthPrimaryButton({ label, onPress, disabled = false, loading = false }: AuthPrimaryButtonProps) {
+export function AuthPrimaryButton({
+  label,
+  onPress,
+  disabled = false,
+  loading = false,
+  allowPressWhileDisabled = false,
+}: AuthPrimaryButtonProps) {
   const isLight = useAuthAppearance();
   const day = SignUpDayLayout;
   const pressScale = useSharedValue(1);
@@ -113,13 +125,14 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
   }));
 
   const ready = !disabled && !loading;
+  const blockNativePress = loading || (disabled && !allowPressWhileDisabled);
   // Opacity must stay outside useThemedStyles. That hook memoizes on theme tokens only,
   // so a disabled first render otherwise keeps the faded look after the form is valid.
   const readyStyle = {
     opacity: ready ? 1 : 0.52,
     ...(Platform.OS === 'web'
       ? ({
-          cursor: ready ? 'pointer' : 'default',
+          cursor: ready || (allowPressWhileDisabled && !loading) ? 'pointer' : 'default',
           touchAction: 'manipulation',
         } as object)
       : null),
@@ -148,8 +161,8 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
       <AnimatedPressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityState={{ disabled: disabled || loading, busy: loading }}
-        disabled={disabled || loading}
+        accessibilityState={{ disabled: blockNativePress, busy: loading }}
+        disabled={blockNativePress}
         onPress={onPress}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
@@ -184,8 +197,8 @@ export function AuthPrimaryButton({ label, onPress, disabled = false, loading = 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || loading }}
-      disabled={disabled || loading}
+      accessibilityState={{ disabled: blockNativePress }}
+      disabled={blockNativePress}
       onPress={onPress}
       style={({ pressed }) => [styles.pressable, readyStyle, pressed && ready && { opacity: 0.88 }]}>
       <LinearGradient colors={[...gradientColors]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.nightGradient}>

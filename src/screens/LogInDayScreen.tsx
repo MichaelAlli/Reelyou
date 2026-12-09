@@ -171,6 +171,7 @@ export function LogInDayScreen() {
             label={AuthCopy.logInButton}
             onPress={() => void signIn()}
             disabled={!canSubmit}
+            allowPressWhileDisabled
             loading={isSubmitting}
           />
         </View>
