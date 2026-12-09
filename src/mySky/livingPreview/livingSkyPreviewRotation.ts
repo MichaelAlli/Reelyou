@@ -11,6 +11,18 @@ export function shouldCycleLivingSkyPreviews(
   return count > 1 && !paused && !reducedMotion;
 }
 
+export type LivingSkyPreviewDrive = 'auto' | 'manual';
+
+/** Auto mode is the only mode that arms the four-second timer. */
+export function livingSkyRotationEnabled(input: {
+  count: number;
+  paused: boolean;
+  reducedMotion: boolean;
+  drive: LivingSkyPreviewDrive;
+}): boolean {
+  return input.drive === 'auto' && shouldCycleLivingSkyPreviews(input.count, input.paused, input.reducedMotion);
+}
+
 export type LivingSkyPreviewStep = 1 | -1;
 
 export function nextLivingSkyPreviewIndex(current: number, count: number): number {

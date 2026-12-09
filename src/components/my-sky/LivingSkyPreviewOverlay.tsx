@@ -22,19 +22,22 @@ import { preserveQaPreviewRedirectHref } from '@/qa/preserveQaPreviewRedirectHre
 import { useLivingSkyHighlightPreference } from '@/mySky/livingPreview/livingSkyFeaturedDraft';
 import { placeLivingSkyPreview } from '@/mySky/livingPreview/livingSkyPreviewPlacement';
 import {
-  beginLivingSkyFadeIn,
-  beginLivingSkyFadeOut,
-  completeLivingSkyFadeIn,
-  completeLivingSkyFadeOut,
   createLivingSkyCycleState,
   livingSkyPreviewIndexAfterStep,
+  livingSkyRotationEnabled,
   livingSkySideNavRects,
+  nextLivingSkyPreviewIndex,
   LIVING_SKY_PREVIEW_FADE_MS,
   LIVING_SKY_PREVIEW_INTERVAL_MS,
-  shouldCycleLivingSkyPreviews,
   type LivingSkyCycleState,
+  type LivingSkyPreviewDrive,
   type LivingSkyPreviewStep,
 } from '@/mySky/livingPreview/livingSkyPreviewRotation';
+import {
+  clearLivingSkyPreviewReturn,
+  saveLivingSkyPreviewReturn,
+  takeLivingSkyPreviewReturn,
+} from '@/mySky/livingPreview/livingSkyPreviewSession';
 import {
   resolveLivingSkyPreviewTarget,
   selectLivingSkyFeaturedMoments,
@@ -93,14 +96,21 @@ function LivingSkyPreviewOverlayComponent({
     viewerIsOwner && featuredIdsOverride === undefined,
   );
   const [systemReducedMotion, setSystemReducedMotion] = useState(false);
-  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const [appActive, setAppActive] = useState(
+    () => Platform.OS === 'web' || AppState.currentState === 'active',
+  );
   const [pageVisible, setPageVisible] = useState(true);
   const [holding, setHolding] = useState(false);
   const [screenFocused, setScreenFocused] = useState(true);
   const [failedIds, setFailedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [index, setIndex] = useState(0);
-  const [timerEpoch, setTimerEpoch] = useState(0);
+  const [drive, setDrive] = useState<LivingSkyPreviewDrive>('auto');
+  const [manualTick, setManualTick] = useState(0);
   const [cycle, setCycle] = useState<LivingSkyCycleState>(createLivingSkyCycleState);
+  const driveRef = useRef(drive);
+  const pendingStepRef = useRef<LivingSkyPreviewStep | null>(null);
+  const transitionRef = useRef(false);
+  driveRef.current = drive;
   const cycleRef = useRef(cycle);
   const opacity = useRef(new Animated.Value(1)).current;
   const countRef = useRef(0);
@@ -119,6 +129,7 @@ function LivingSkyPreviewOverlayComponent({
   }, []);
 
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     const subscription = AppState.addEventListener('change', (next) => {
       setAppActive(next === 'active');
     });
@@ -192,127 +203,197 @@ function LivingSkyPreviewOverlayComponent({
   const safeIndex = moments.length === 0 ? 0 : index % moments.length;
   const moment = moments[safeIndex] ?? null;
 
+  const leftSkyRef = useRef(false);
+
   useEffect(() => {
+    const restored = takeLivingSkyPreviewReturn(ownerId);
+    if (restored) {
+      const shown = createLivingSkyCycleState();
+      shown.index = restored.index;
+      driveRef.current = restored.drive;
+      cycleRef.current = shown;
+      setDrive(restored.drive);
+      setIndex(restored.index);
+      setCycle(shown);
+      opacity.setValue(1);
+      return;
+    }
+    if (driveRef.current === 'manual') {
+      const shown = createLivingSkyCycleState();
+      const maxIndex = Math.max(moments.length - 1, 0);
+      shown.index = Math.min(cycleRef.current.index, maxIndex);
+      cycleRef.current = shown;
+      setIndex(shown.index);
+      setCycle(shown);
+      return;
+    }
     const reset = createLivingSkyCycleState();
+    driveRef.current = 'auto';
     cycleRef.current = reset;
+    setDrive('auto');
     setCycle(reset);
     setIndex(0);
     opacity.setValue(1);
-  }, [momentKey, opacity]);
+  }, [momentKey, moments.length, opacity, ownerId]);
 
   const reducedMotion =
     systemReducedMotion || preferences.accessibilityPreferences.preferReducedMotion;
   const rotationPaused = paused || holding || !active || !screenFocused || !appActive || !pageVisible;
-
-  const cycling = shouldCycleLivingSkyPreviews(moments.length, rotationPaused, reducedMotion);
-
-  useEffect(() => {
-    if (cycling) return;
-    opacity.stopAnimation();
-    opacity.setValue(1);
-    if (cycleRef.current.phase === 'visible') return;
-    const shown = createLivingSkyCycleState();
-    shown.index = cycleRef.current.index;
-    cycleRef.current = shown;
-    setCycle(shown);
-  }, [cycling, opacity]);
+  const autoOn = livingSkyRotationEnabled({
+    count: moments.length,
+    paused: rotationPaused,
+    reducedMotion,
+    drive,
+  });
 
   useEffect(() => {
-    if (!cycling) return;
+    if (!autoOn) return;
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
+    let fadeTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
-    let committed = false;
-    const finish = (apply: () => void) => {
-      if (cancelled || committed) return;
-      committed = true;
-      apply();
+    const clearTimers = () => {
+      if (holdTimer) clearTimeout(holdTimer);
+      if (fadeTimer) clearTimeout(fadeTimer);
+      holdTimer = null;
+      fadeTimer = null;
     };
-    const state = cycleRef.current;
-
-    if (state.phase === 'visible') {
+    const fadeMs = reducedMotion ? 0 : LIVING_SKY_PREVIEW_FADE_MS;
+    const arm = () => {
+      clearTimers();
+      if (cancelled || driveRef.current !== 'auto') return;
       opacity.setValue(1);
       holdTimer = setTimeout(() => {
-        finish(() => {
-          const fading = beginLivingSkyFadeOut(cycleRef.current, 1);
-          if (fading.phase !== 'fading-out') return;
-          cycleRef.current = fading;
-          setCycle(fading);
-        });
-      }, LIVING_SKY_PREVIEW_INTERVAL_MS);
-    } else if (state.phase === 'fading-out') {
-      Animated.timing(opacity, {
-        toValue: 0,
-        duration: reducedMotion ? 0 : LIVING_SKY_PREVIEW_FADE_MS,
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (!finished) return;
-        finish(() => {
-          const hidden = completeLivingSkyFadeOut(cycleRef.current, countRef.current);
-          cycleRef.current = hidden;
-          setIndex(hidden.index);
-          setCycle(hidden);
-        });
-      });
-    } else if (state.phase === 'hidden') {
-      opacity.setValue(0);
-      const fadingIn = beginLivingSkyFadeIn(cycleRef.current);
-      cycleRef.current = fadingIn;
-      setCycle(fadingIn);
-    } else if (state.phase === 'fading-in') {
-      opacity.setValue(0);
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: reducedMotion ? 0 : LIVING_SKY_PREVIEW_FADE_MS,
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (!finished) return;
-        finish(() => {
-          const shown = completeLivingSkyFadeIn(cycleRef.current);
+        if (cancelled || driveRef.current !== 'auto') return;
+        Animated.timing(opacity, {
+          toValue: 0,
+          duration: fadeMs,
+          useNativeDriver: true,
+        }).start();
+        fadeTimer = setTimeout(() => {
+          if (cancelled || driveRef.current !== 'auto') return;
+          const nextIndex = nextLivingSkyPreviewIndex(cycleRef.current.index, countRef.current);
+          const shown = createLivingSkyCycleState();
+          shown.index = nextIndex;
           cycleRef.current = shown;
+          setIndex(nextIndex);
           setCycle(shown);
-        });
-      });
-    }
-
+          opacity.setValue(0);
+          Animated.timing(opacity, {
+            toValue: 1,
+            duration: fadeMs,
+            useNativeDriver: true,
+          }).start();
+          fadeTimer = setTimeout(() => {
+            if (!cancelled && driveRef.current === 'auto') arm();
+          }, fadeMs);
+        }, fadeMs);
+      }, LIVING_SKY_PREVIEW_INTERVAL_MS);
+    };
+    arm();
     return () => {
       cancelled = true;
-      if (holdTimer) clearTimeout(holdTimer);
+      clearTimers();
       opacity.stopAnimation();
     };
-  }, [cycle.phase, cycling, momentKey, opacity, reducedMotion, timerEpoch]);
+  }, [autoOn, momentKey, opacity, reducedMotion]);
 
-  const stepManual = (step: LivingSkyPreviewStep) => {
-    if (moments.length <= 1) return;
-    if (cycleRef.current.phase !== 'visible') return;
-    if (reducedMotion) {
-      const nextIndex = livingSkyPreviewIndexAfterStep(cycleRef.current.index, moments.length, step);
+  useEffect(() => {
+    const step = pendingStepRef.current;
+    if (step == null || drive !== 'manual') return;
+    pendingStepRef.current = null;
+    if (countRef.current <= 1) return;
+    let cancelled = false;
+    let swapTimer: ReturnType<typeof setTimeout> | null = null;
+    let doneTimer: ReturnType<typeof setTimeout> | null = null;
+    transitionRef.current = true;
+    const fadeMs = reducedMotion ? 0 : LIVING_SKY_PREVIEW_FADE_MS;
+    const nextIndex = livingSkyPreviewIndexAfterStep(cycleRef.current.index, countRef.current, step);
+    opacity.stopAnimation();
+    Animated.timing(opacity, {
+      toValue: 0,
+      duration: fadeMs,
+      useNativeDriver: true,
+    }).start();
+    swapTimer = setTimeout(() => {
+      if (cancelled) return;
       const shown = createLivingSkyCycleState();
       shown.index = nextIndex;
       cycleRef.current = shown;
       setIndex(nextIndex);
       setCycle(shown);
-      setTimerEpoch((value) => value + 1);
-      return;
+      opacity.setValue(0);
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: fadeMs,
+        useNativeDriver: true,
+      }).start();
+      doneTimer = setTimeout(() => {
+        if (!cancelled) transitionRef.current = false;
+      }, fadeMs);
+    }, fadeMs);
+    return () => {
+      cancelled = true;
+      if (swapTimer) clearTimeout(swapTimer);
+      if (doneTimer) clearTimeout(doneTimer);
+      transitionRef.current = false;
+    };
+  }, [drive, manualTick, opacity, reducedMotion]);
+
+  const stepManual = (step: LivingSkyPreviewStep) => {
+    if (moments.length <= 1 || transitionRef.current) return;
+    pendingStepRef.current = step;
+    if (driveRef.current !== 'manual') {
+      driveRef.current = 'manual';
+      setDrive('manual');
     }
-    const fading = beginLivingSkyFadeOut(cycleRef.current, step);
-    if (fading.phase !== 'fading-out') return;
-    cycleRef.current = fading;
-    setCycle(fading);
+    setManualTick((value) => value + 1);
   };
 
   useEffect(() => {
     if (!active) return;
-    openedRef.current = false;
     setHolding(false);
   }, [active]);
 
   useFocusEffect(
     useCallback(() => {
       setScreenFocused(true);
-      openedRef.current = false;
       setHolding(false);
-      return () => setScreenFocused(false);
-    }, []),
+      const restored = takeLivingSkyPreviewReturn(ownerId);
+      if (restored) {
+        const shown = createLivingSkyCycleState();
+        shown.index = restored.index;
+        driveRef.current = restored.drive;
+        cycleRef.current = shown;
+        setDrive(restored.drive);
+        setIndex(restored.index);
+        setCycle(shown);
+        opacity.setValue(1);
+      } else if (leftSkyRef.current) {
+        const reset = createLivingSkyCycleState();
+        driveRef.current = 'auto';
+        cycleRef.current = reset;
+        setDrive('auto');
+        setIndex(0);
+        setCycle(reset);
+        opacity.setValue(1);
+      }
+      leftSkyRef.current = false;
+      openedRef.current = false;
+      return () => {
+        setScreenFocused(false);
+        if (openedRef.current) {
+          saveLivingSkyPreviewReturn({
+            ownerId,
+            drive: driveRef.current,
+            index: cycleRef.current.index,
+          });
+          leftSkyRef.current = false;
+        } else {
+          clearLivingSkyPreviewReturn(ownerId);
+          leftSkyRef.current = true;
+        }
+      };
+    }, [opacity, ownerId]),
   );
 
   if (!moment || layoutWidth <= 0 || layoutHeight <= 0 || cycle.phase === 'hidden') return null;
@@ -354,16 +435,16 @@ function LivingSkyPreviewOverlayComponent({
           height: layoutHeight,
           holes: [
             ...stars.map((star) => ({
-              left: star.x * layoutWidth - 28,
-              top: star.y * layoutHeight - 28,
-              width: 56,
-              height: 56,
+              left: star.x * layoutWidth - 24,
+              top: star.y * layoutHeight - 24,
+              width: 48,
+              height: 48,
             })),
             ...protectedPoints.map((point) => ({
-              left: point.x * layoutWidth - 28,
-              top: point.y * layoutHeight - 28,
-              width: 56,
-              height: 56,
+              left: point.x * layoutWidth - 24,
+              top: point.y * layoutHeight - 24,
+              width: 48,
+              height: 48,
             })),
             {
               left: frame.left - 12,

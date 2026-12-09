@@ -21,7 +21,7 @@ import { resolveOrbitOwnerSkywrites } from '@/profile/orbitProfileSkywriteFixtur
 import { isExploreDemoOwnerId } from '@/explore/exploreDemoSkies';
 import { isSharedSocialPersistenceEnabled } from '@/social/sharedSocialApi';
 import { fetchAuthorSkywritesFromServer } from '@/social/sharedSkywriteApi';
-import { isFrontendFixtureSkywriteId } from '@/skywrite/library/frontendFixtureSkywrites';
+import { isFrontendFixtureSkywrite } from '@/skywrite/library/frontendFixtureSkywrites';
 import { buildVisitorProfileHref } from '@/profile/visitorProfileRoute';
 import { usePlaySkySequenceRegistry } from '@/skywrite/play/usePlaySkySequenceRegistry';
 import { pushSkyreelPlay } from '@/skywrite/play/skyreelNavigation';
@@ -87,7 +87,7 @@ function SkywriteOwnerSkySnapshotPanelComponent({
     setRemoteFriendPosts(null);
     void fetchAuthorSkywritesFromServer(ownerId).then((posts) => {
       if (!live) return;
-      setRemoteFriendPosts(posts.filter((post) => !isFrontendFixtureSkywriteId(post.id)));
+      setRemoteFriendPosts(posts.filter((post) => !isFrontendFixtureSkywrite(post)));
     });
     return () => {
       live = false;
@@ -95,7 +95,7 @@ function SkywriteOwnerSkySnapshotPanelComponent({
   }, [ownerId, sessionOwnerId]);
 
   const ownerPosts = useMemo(() => {
-    const provided = (ownerSkywrites ?? []).filter((post) => !isFrontendFixtureSkywriteId(post.id));
+    const provided = (ownerSkywrites ?? []).filter((post) => !isFrontendFixtureSkywrite(post));
     if (sessionOwnerId && ownerId === sessionOwnerId) return provided;
     if (provided.length > 0) return provided.filter((post) => !post.authorId || post.authorId === ownerId);
     if (remoteFriendPosts) {

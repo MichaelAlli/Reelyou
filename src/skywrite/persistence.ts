@@ -17,7 +17,7 @@ import { isReelyouAuthConfigured } from '@/auth/reellyouAuthConfig';
 import { isLegacyDemoEnabled } from '@/constants/devFlags';
 import { readScopedJson, writeScopedJson } from '@/storage/scopedAsyncStorage';
 import { ensureLegacyDemoSeed } from '@/legacy/ensureLegacyDemoSeed';
-import { isFrontendFixtureSkywriteId } from '@/skywrite/library/frontendFixtureSkywrites';
+import { isFrontendFixtureSkywrite } from '@/skywrite/library/frontendFixtureSkywrites';
 import {
   buildMySkywritesLabeledDemoPosts,
   isMySkywritesLabeledDemoPost,
@@ -234,7 +234,7 @@ function parseState(raw: string | null): SkywritesState {
 
 function stripAuthenticatedFixtures(state: SkywritesState): SkywritesState {
   if (!isReelyouAuthConfigured() || isLegacyDemoEnabled()) return state;
-  const posts = state.posts.filter((post) => !isFrontendFixtureSkywriteId(post.id));
+  const posts = state.posts.filter((post) => !isFrontendFixtureSkywrite(post));
   if (posts.length === state.posts.length) return state;
   return { posts };
 }

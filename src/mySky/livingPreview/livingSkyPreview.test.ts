@@ -19,10 +19,17 @@ import {
   livingSkyPreviewIndexAfterStep,
   livingSkySideNavRects,
   LIVING_SKY_PREVIEW_INTERVAL_MS,
+  livingSkyRotationEnabled,
   nextLivingSkyPreviewIndex,
   previousLivingSkyPreviewIndex,
   shouldCycleLivingSkyPreviews,
 } from '@/mySky/livingPreview/livingSkyPreviewRotation';
+import {
+  clearLivingSkyPreviewReturn,
+  saveLivingSkyPreviewReturn,
+  takeLivingSkyPreviewReturn,
+} from '@/mySky/livingPreview/livingSkyPreviewSession';
+import { isFrontendFixtureSkywrite } from '@/skywrite/library/frontendFixtureSkywrites';
 import {
   livingSkyHighlightWindowId,
   resolveLivingSkyPreviewTarget,
@@ -441,5 +448,50 @@ assert.equal(intervals, 1);
 stopRotation();
 assert.equal(intervals, 0);
 assert.equal(LIVING_SKY_PREVIEW_INTERVAL_MS, 4000);
+assert.equal(
+  livingSkyRotationEnabled({ count: 3, paused: false, reducedMotion: false, drive: 'auto' }),
+  true,
+);
+assert.equal(
+  livingSkyRotationEnabled({ count: 3, paused: false, reducedMotion: false, drive: 'manual' }),
+  false,
+);
+assert.equal(
+  livingSkyRotationEnabled({ count: 1, paused: false, reducedMotion: false, drive: 'auto' }),
+  false,
+);
+
+clearLivingSkyPreviewReturn('owner-a');
+saveLivingSkyPreviewReturn({ ownerId: 'owner-a', drive: 'manual', index: 2 });
+assert.equal(takeLivingSkyPreviewReturn('someone-else'), null);
+const kept = takeLivingSkyPreviewReturn('owner-a');
+assert.equal(kept?.drive, 'manual');
+assert.equal(kept?.index, 2);
+assert.equal(takeLivingSkyPreviewReturn('owner-a'), null);
+
+assert.equal(isFrontendFixtureSkywrite({ id: 'legacy-demo-sw-michael-image-lesson' }), true);
+assert.equal(isFrontendFixtureSkywrite({ id: 'demo-avery-sw-photo' }), true);
+assert.equal(
+  isFrontendFixtureSkywrite({
+    id: 'real-looking',
+    media: {
+      photo: { uri: 'https://picsum.photos/seed/reellyou-demo-sky/900/700' },
+      video: null,
+      audio: null,
+    },
+  }),
+  true,
+);
+assert.equal(
+  isFrontendFixtureSkywrite({
+    id: 'owner-post',
+    media: {
+      photo: { uri: 'https://reellyou-api.onrender.com/v1/media/asset' },
+      video: null,
+      audio: null,
+    },
+  }),
+  false,
+);
 
 console.log('livingSkyPreview.test.ts ok');
