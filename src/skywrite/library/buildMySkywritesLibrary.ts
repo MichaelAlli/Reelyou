@@ -1,4 +1,5 @@
 import { resolveLibraryOwnerUserId } from '@/auth/resolveLibraryOwnerUserId';
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import { orbitUsers } from '@/data/mockData';
 import type { ContributionRecord } from '@/contributions/contributionTypes';
 import { resolveSkywriteViewerAccess } from '@/skywrite/access/resolveSkywriteViewerAccess';
@@ -170,6 +171,7 @@ export function buildYourJourneyLibraryRows(input: {
 }
 
 function authorName(userId: string): string | null {
+  if (!areSyntheticMemberFixturesEnabled()) return null;
   return orbitUsers.find((user) => user.id === userId)?.name ?? null;
 }
 

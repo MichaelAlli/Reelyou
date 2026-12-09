@@ -4,6 +4,7 @@ import {
   isEphemeralMediaUri,
   parseRemoteAssetIdFromUri,
 } from '@/social/sharedMediaConstants';
+import { isFrontendFixtureSkywrite } from '@/skywrite/library/frontendFixtureSkywrites';
 import { filterVisibleBetaSkywrites } from '@/skywrite/standaloneAudioSkywrite';
 import type {
   SkywriteMedia,
@@ -122,9 +123,11 @@ export function mergeOwnerSkywritePosts(
 ): SkywriteRecord[] {
   const byId = new Map<string, SkywriteRecord>();
   for (const post of localPosts) {
+    if (isFrontendFixtureSkywrite(post)) continue;
     byId.set(post.id, post);
   }
   for (const remote of remotePosts) {
+    if (isFrontendFixtureSkywrite(remote)) continue;
     const existing = byId.get(remote.id);
     if (!existing) {
       byId.set(remote.id, remote);

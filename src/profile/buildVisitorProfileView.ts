@@ -1,3 +1,4 @@
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import { orbitUsers } from '@/data/mockData';
 import { stableSlotIndexForId } from '@/mySky/skyLayout';
 import { resolvePublicSkyOwnerProfile } from '@/mySky/skyIdentity';
@@ -128,9 +129,10 @@ export function buildVisitorProfileView(input: {
       avatarInitials: ownerProfile.avatarInitials,
       avatarColor: ownerProfile.avatarColor,
     },
-    metrics: showImpactMetrics
-      ? publicMetricsForOwner(input.ownerId)
-      : { livesImpacted: 0, contributionsMade: 0 },
+    metrics:
+      showImpactMetrics && areSyntheticMemberFixturesEnabled()
+        ? publicMetricsForOwner(input.ownerId)
+        : { livesImpacted: 0, contributionsMade: 0 },
     skywritingPreviews,
     skywritings,
   };

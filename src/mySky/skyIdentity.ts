@@ -1,7 +1,10 @@
-import { isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
+import { areSyntheticMemberFixturesEnabled, isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
 import { currentUser, orbitUsers } from '@/data/mockData';
-import { resolveExploreDemoOwnerProfile } from '@/explore/exploreDemoSkies';
+import { isExploreDemoOwnerId, resolveExploreDemoOwnerProfile } from '@/explore/exploreDemoSkies';
 import {
+  DEMO_AVERY_KIM_VISITOR_ID,
+  DEMO_ORBIT_DEVIN_ID,
+  DEMO_VISITOR_MUTUAL_PROFILE_ID,
   isDemoVisitorMutualProfileOwner,
   resolveDemoVisitorMutualProfile,
   resolveDevOnlyOrbitProfile,
@@ -103,10 +106,40 @@ export function resolveCurrentSkyOwnerProfile(
   };
 }
 
+function isKnownSyntheticMemberId(userId: string): boolean {
+  return (
+    userId === currentUser.id ||
+    userId === DEMO_AVERY_KIM_VISITOR_ID ||
+    userId === DEMO_VISITOR_MUTUAL_PROFILE_ID ||
+    userId === DEMO_ORBIT_DEVIN_ID ||
+    isExploreDemoOwnerId(userId) ||
+    orbitUsers.some((entry) => entry.id === userId)
+  );
+}
+
+/** Real member with no loaded name. Uses the same label the server already uses. */
+function neutralRealMemberProfile(
+  userId: string,
+  connectionStatus: SkyConnectionStatus,
+): SkyOwnerProfile {
+  return {
+    id: userId,
+    name: 'Sky friend',
+    avatarInitials: 'SF',
+    avatarColor: '#7C6BB5',
+    connectionStatus,
+    isSelf: false,
+  };
+}
+
 export function resolvePublicSkyOwnerProfile(
   userId: string,
   connectionStatus: SkyConnectionStatus = 'none',
 ): SkyOwnerProfile | null {
+  if (!areSyntheticMemberFixturesEnabled()) {
+    if (!userId || isKnownSyntheticMemberId(userId)) return null;
+    return neutralRealMemberProfile(userId, connectionStatus);
+  }
   if (isExplicitDevDemoModeEnabled() && userId === currentUser.id) {
     return {
       id: currentUser.id,

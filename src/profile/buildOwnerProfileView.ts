@@ -1,4 +1,5 @@
 import { getCanonicalProfilePhotoDisplayUri } from '@/identity/canonicalUserProfilePhoto';
+import { isFrontendFixtureSkywrite } from '@/skywrite/library/frontendFixtureSkywrites';
 import type { SkywriteRecord } from '@/skywrite/types';
 
 import { buildProfileSkywritingsSection } from '@/profile/buildProfileSkywritingsSection';
@@ -41,8 +42,14 @@ export function buildOwnerProfileView(input: {
       ? input.profileSkyAreaShortcutIds
       : [];
 
+  const ownedSkywrites = input.skywrites.filter((post) => {
+    if (isFrontendFixtureSkywrite(post)) return false;
+    if (post.authorId && post.authorId !== input.owner.id) return false;
+    return true;
+  });
+
   const skywritings = buildProfileSkywritingsSection({
-    skywrites: input.skywrites,
+    skywrites: ownedSkywrites,
     viewerMode: 'owner',
     ownerShortcutIds: shortcutIds,
   });

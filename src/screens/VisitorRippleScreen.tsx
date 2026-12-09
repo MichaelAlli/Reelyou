@@ -11,7 +11,7 @@ import { RippleNodeDetailPopup } from '@/components/legacy/ripple/RippleNodeDeta
 import { RippleRecentImpactCard } from '@/components/legacy/ripple/RippleRecentImpactCard';
 import { RippleCopy } from '@/constants/rippleCopy';
 import { Fonts, Spacing } from '@/constants/theme';
-import { isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
+import { areSyntheticMemberFixturesEnabled, isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
 import { currentUser, orbitUsers } from '@/data/mockData';
 import {
   buildRippleMetricDetailView,
@@ -57,8 +57,9 @@ export function VisitorRippleScreen({ ownerId }: VisitorRippleScreenProps) {
 
   const centerLabel = useMemo(() => {
     const displayName = userDirectory[subjectId] ?? 'Connection';
-    const orbit =
-      isExplicitDevDemoModeEnabled() && subjectId === currentUser.id
+    const orbit = !areSyntheticMemberFixturesEnabled()
+      ? undefined
+      : isExplicitDevDemoModeEnabled() && subjectId === currentUser.id
         ? currentUser
         : orbitUsers.find((entry) => entry.id === subjectId);
     return resolveRippleCenterOriginLabel({

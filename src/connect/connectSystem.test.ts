@@ -15,6 +15,7 @@ import {
 } from '@/signals/homeSignalPresentation';
 import {
   buildReelyouSignals,
+  messageSignalDescription,
   shouldShowHomeGuidingLight,
 } from '@/signals/reelyouSignalEngine';
 import type { ReelyouSignal } from '@/signals/reelyouSignalTypes';
@@ -63,8 +64,17 @@ function testSignalPreviewPref() {
     sources,
     Date.now(),
   );
-  assert(withPreview.length > 0, 'fixture signals');
-  assert(withoutPreview[0].description === 'New message waiting for you.', 'preview off');
+  // Signed-in Beta hides direct messages, so sample message threads must not become signals.
+  assert(withPreview.length === 0, 'fixture message signals stay off the auth path');
+  assert(withoutPreview.length === 0, 'preview toggle does not reveal fixture messages');
+  assert(
+    messageSignalDescription(false, 'Isolated preview text') === 'New message waiting for you.',
+    'preview off',
+  );
+  assert(
+    messageSignalDescription(true, 'Isolated preview text') === 'Isolated preview text',
+    'preview on keeps the message text',
+  );
 }
 
 function testMessageRequestFlow() {

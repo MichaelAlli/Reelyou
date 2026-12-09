@@ -51,4 +51,14 @@ if (row2?.media.video?.thumbnailUri !== buildRemoteAssetPlaceholderUri('thumb-se
   throw new Error('merge must prefer durable server thumbnail asset');
 }
 
+const fixture = videoPost('demo-labeled-recent-purpose-image');
+const kept = videoPost('real-post');
+const mergedFixtures = mergeOwnerSkywritePosts([fixture, kept], [kept]);
+if (mergedFixtures.some((post) => post.id.startsWith('demo-labeled-recent-'))) {
+  throw new Error('merge must drop frontend fixture posts');
+}
+if (!mergedFixtures.some((post) => post.id === 'real-post')) {
+  throw new Error('merge must keep the real post');
+}
+
 console.log('mergeOwnerSkywritePosts.test.ts — OK');

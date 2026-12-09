@@ -1,3 +1,4 @@
+import { isExploreDemoContentEnabled } from '@/config/betaReleaseFlags';
 import { orbitUsers } from '@/data/mockData';
 import type { CommunitiesRecord } from '@/onboarding/personalization/communities/types';
 import type { AroundYourSkyHomeFeed } from '@/social/aroundYourSky/types';
@@ -148,7 +149,8 @@ export function buildSkySearchResults(
   const followingSet = new Set(followingUserIds);
   const catalog = new Map<string, SkySearchResult>();
 
-  for (const user of orbitUsers) {
+  const catalogUsers = isExploreDemoContentEnabled() ? orbitUsers : [];
+  for (const user of catalogUsers) {
     const connectionContext = resolveConnectionContext(
       user.id,
       connectionActivities,

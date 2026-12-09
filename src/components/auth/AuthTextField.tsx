@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, {
   interpolateColor,
@@ -7,6 +7,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import {
+  adoptAutofilledField,
+  applyLoginAutofillAttributes,
+  ensureAutofillDetectionStyle,
+  preservedLoginFieldValue,
+} from '@/auth/loginAutofillSync';
 import { AuthIcon } from '@/components/auth/AuthIcon';
 import { SignUpDayLayout } from '@/constants/signUpDayLayout';
 import { SignUpNightLayout } from '@/constants/signUpNightLayout';
@@ -47,6 +53,10 @@ export function AuthTextField({
   const [internalSecureVisible, setInternalSecureVisible] = useState(false);
   const focusProgress = useSharedValue(0);
   const fieldRef = useRef<View>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const onChangeTextRef = useRef(onChangeText);
+  onChangeTextRef.current = onChangeText;
   const isControlledSecure = secureVisible !== undefined;
   const passwordVisible = isControlledSecure ? secureVisible : internalSecureVisible;
 
@@ -233,28 +243,71 @@ export function AuthTextField({
     }
   }, [error, focusProgress, isLight]);
 
+  const readInput = (): HTMLInputElement | null => {
+    if (Platform.OS !== 'web') return null;
+    const host = fieldRef.current as unknown as {
+      querySelector?: (selector: string) => HTMLInputElement | null;
+    } | null;
+    return host?.querySelector?.('input') ?? null;
+  };
+
+  // Read during render so the next commit writes the autofilled text back
+  // instead of clearing it with an empty controlled value.
+  const shownValue = preservedLoginFieldValue(value, readInput()?.value);
+
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = readInput();
+    if (!node) return;
+    applyLoginAutofillAttributes(node, inputProps.autoComplete);
+    const next = preservedLoginFieldValue(valueRef.current, node.value);
+    if (next !== (valueRef.current ?? '')) onChangeTextRef.current?.(next);
+  });
+
   useEffect(() => {
-    if (Platform.OS !== 'web' || !onChangeText) return;
-    const host = fieldRef.current as unknown as { querySelector?: (selector: string) => HTMLInputElement | null } | null;
-    const node = host?.querySelector?.('input') ?? null;
+    if (Platform.OS !== 'web') return;
+    const node = readInput();
     if (!node || typeof node.addEventListener !== 'function') return;
+    ensureAutofillDetectionStyle();
+    applyLoginAutofillAttributes(node, inputProps.autoComplete);
     const sync = () => {
-      if (typeof node.value === 'string' && node.value !== (value ?? '')) {
-        onChangeText(node.value);
-      }
+      const currentNode = readInput() ?? node;
+      applyLoginAutofillAttributes(currentNode, inputProps.autoComplete);
+      const next = adoptAutofilledField(
+        valueRef.current ?? '',
+        currentNode.value,
+        document.activeElement === currentNode,
+      );
+      if (next !== null) onChangeTextRef.current?.(next);
     };
+    const timers: number[] = [];
     const schedule = () => {
-      window.setTimeout(sync, 0);
+      timers.push(window.setTimeout(sync, 0));
     };
+    const onFocus = () => {
+      [0, 50, 150, 400, 800].forEach((ms) => {
+        timers.push(window.setTimeout(sync, ms));
+      });
+    };
+    // WebKit Password AutoFill writes the DOM value without input, change, or
+    // animationstart. This check stays on the login field until it unmounts.
+    const interval = window.setInterval(sync, 250);
     node.addEventListener('input', schedule);
     node.addEventListener('change', schedule);
-    const timer = window.setTimeout(sync, 250);
+    node.addEventListener('animationstart', schedule);
+    node.addEventListener('focus', onFocus);
+    node.addEventListener('focusout', schedule);
+    timers.push(window.setTimeout(sync, 0));
     return () => {
-      window.clearTimeout(timer);
+      window.clearInterval(interval);
+      timers.forEach((timer) => window.clearTimeout(timer));
       node.removeEventListener('input', schedule);
       node.removeEventListener('change', schedule);
+      node.removeEventListener('animationstart', schedule);
+      node.removeEventListener('focus', onFocus);
+      node.removeEventListener('focusout', schedule);
     };
-  }, [onChangeText, value]);
+  }, [inputProps.autoComplete, passwordVisible]);
 
   const nightIconColor = night.fieldIconColor;
   const dayIconColor = day.goldAccent;
@@ -266,7 +319,7 @@ export function AuthTextField({
       </View>
       <TextInput
         {...inputProps}
-        value={value}
+        value={shownValue}
         onChangeText={onChangeText}
         accessibilityLabel={accessibilityLabel ?? (typeof placeholder === 'string' ? placeholder : undefined)}
         placeholder={placeholder}

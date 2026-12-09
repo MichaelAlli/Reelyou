@@ -1,11 +1,15 @@
 /** Release/beta gating — demo and dev-only surfaces stay off in production builds. */
 
 export function isExploreDemoContentEnabled(): boolean {
-  return __DEV__ && process.env.EXPO_PUBLIC_ENABLE_EXPLORE_DEMO === '1';
+  return typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_ENABLE_EXPLORE_DEMO === '1';
 }
 
 export function isFriendDiscoveryDevFixtureEnabled(): boolean {
-  return __DEV__ && process.env.EXPO_PUBLIC_FRIEND_DISCOVERY_DEV_FIXTURES === '1';
+  return (
+    typeof __DEV__ !== 'undefined' &&
+    __DEV__ &&
+    process.env.EXPO_PUBLIC_FRIEND_DISCOVERY_DEV_FIXTURES === '1'
+  );
 }
 
 /** On when API URL is set unless explicitly disabled (intended beta default). */

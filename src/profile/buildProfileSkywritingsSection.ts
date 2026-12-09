@@ -103,6 +103,12 @@ export function buildProfileSkywritingsSection(input: {
 
   const items = eligible
     .filter((record) => !isModerationContentSuppressedSync('skywrite', record.id))
+    .filter((record) => {
+      if (record.text?.trim()) return true;
+      return Boolean(
+        record.media?.photo?.uri || record.media?.video?.uri || record.media?.audio?.uri,
+      );
+    })
     .map(recordToItem);
   const tabs =
     input.viewerMode === 'visitor'

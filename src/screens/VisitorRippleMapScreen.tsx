@@ -7,7 +7,7 @@ import { RippleMapCanvas } from '@/components/legacy/ripple/RippleMapCanvas';
 import { RippleNodeDetailPopup } from '@/components/legacy/ripple/RippleNodeDetailPopup';
 import { RippleCopy } from '@/constants/rippleCopy';
 import { Fonts, Spacing } from '@/constants/theme';
-import { isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
+import { areSyntheticMemberFixturesEnabled, isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
 import { currentUser, orbitUsers } from '@/data/mockData';
 import { resolveRippleCenterOriginLabel } from '@/legacy/rippleCenterOrigin';
 import { useRippleNodePopup } from '@/legacy/useRippleNodePopup';
@@ -31,8 +31,9 @@ export function VisitorRippleMapScreen({ ownerId }: VisitorRippleMapScreenProps)
 
   const centerLabel = useMemo(() => {
     const displayName = userDirectory[subjectId] ?? 'Connection';
-    const orbit =
-      isExplicitDevDemoModeEnabled() && subjectId === currentUser.id
+    const orbit = !areSyntheticMemberFixturesEnabled()
+      ? undefined
+      : isExplicitDevDemoModeEnabled() && subjectId === currentUser.id
         ? currentUser
         : orbitUsers.find((entry) => entry.id === subjectId);
     return resolveRippleCenterOriginLabel({

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { mapAuthErrorToMessage } from '@/auth/authErrorMessages';
@@ -11,6 +11,11 @@ import { useLogInForm } from '@/hooks/use-log-in-form';
 import { useOnboarding } from '@/onboarding';
 import { useQaPreviewMode } from '@/qa/QaPreviewContext';
 import { isLogInActionable } from '@/utils/logInValidation';
+import {
+  adoptAutofilledField,
+  credentialForSubmit,
+  ensureAutofillDetectionStyle,
+} from '@/auth/loginAutofillSync';
 
 export function useReelyouSignIn() {
   const router = useRouter();
@@ -62,51 +67,107 @@ export function useReelyouSignIn() {
     });
   }, [form.updateField]);
 
+  const valuesRef = useRef(form.values);
+  valuesRef.current = form.values;
+  const submittingRef = useRef(false);
+
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    ensureAutofillDetectionStyle();
     const sync = () => {
-      const email = document.querySelector('input[type="email"]');
-      const password =
-        document.querySelector('input[type="password"]') ??
-        document.querySelector('input[autocomplete="current-password"]');
-      if (email instanceof HTMLInputElement && email.value !== form.values.email) {
-        form.updateField('email', email.value);
+      const email = document.querySelector('input[name="username"], input[autocomplete="username"]');
+      const password = document.querySelector(
+        'input[name="password"], input[autocomplete="current-password"], input[type="password"]',
+      );
+      const current = valuesRef.current;
+      if (email instanceof HTMLInputElement) {
+        const next = adoptAutofilledField(current.email, email.value, document.activeElement === email);
+        if (next !== null) form.updateField('email', next);
       }
-      if (password instanceof HTMLInputElement && password.value !== form.values.password) {
-        form.updateField('password', password.value);
+      if (password instanceof HTMLInputElement) {
+        const next = adoptAutofilledField(
+          current.password,
+          password.value,
+          document.activeElement === password,
+        );
+        if (next !== null) form.updateField('password', next);
       }
     };
+    const timers: number[] = [];
     const schedule = () => {
-      window.setTimeout(sync, 0);
+      timers.push(window.setTimeout(sync, 0));
     };
+    const onFocusIn = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement)) return;
+      if (target.name !== 'username' && target.name !== 'password' && target.type !== 'password') {
+        return;
+      }
+      [0, 50, 150, 400, 800].forEach((ms) => {
+        timers.push(window.setTimeout(sync, ms));
+      });
+    };
+    // WebKit does not emit input events for Password AutoFill. Checking the
+    // login fields while this screen is open is what turns LOG IN gold.
+    const interval = window.setInterval(sync, 250);
     document.addEventListener('input', schedule, true);
     document.addEventListener('change', schedule, true);
-    const timer = window.setTimeout(sync, 300);
+    document.addEventListener('animationstart', schedule, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', schedule, true);
     return () => {
-      window.clearTimeout(timer);
+      window.clearInterval(interval);
+      timers.forEach((timer) => window.clearTimeout(timer));
       document.removeEventListener('input', schedule, true);
       document.removeEventListener('change', schedule, true);
+      document.removeEventListener('animationstart', schedule, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', schedule, true);
     };
-  }, [form.updateField, form.values.email, form.values.password]);
+  }, [form.updateField]);
 
   const signIn = useCallback(async () => {
+    if (submittingRef.current) return;
+    let emailValue = valuesRef.current.email;
+    let passwordValue = valuesRef.current.password;
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const email = document.querySelector('input[name="username"], input[autocomplete="username"]');
+      const password = document.querySelector(
+        'input[name="password"], input[autocomplete="current-password"], input[type="password"]',
+      );
+      if (email instanceof HTMLInputElement) {
+        emailValue = credentialForSubmit(emailValue, email.value);
+      }
+      if (password instanceof HTMLInputElement) {
+        passwordValue = credentialForSubmit(passwordValue, password.value);
+      }
+    }
+    if (!isLogInActionable({ ...valuesRef.current, email: emailValue, password: passwordValue })) {
+      return;
+    }
+    if (emailValue !== valuesRef.current.email) form.updateField('email', emailValue);
+    if (passwordValue !== valuesRef.current.password) form.updateField('password', passwordValue);
     form.markTouched('email');
     form.markTouched('password');
-    if (!isLogInActionable(form.values)) return;
 
     if (!auth.configured) {
       return;
     }
+    submittingRef.current = true;
     setAuthError(null);
     form.setSubmitting(true);
-    const result = await auth.login({
-      email: form.values.email.trim(),
-      password: form.values.password,
-      rememberMe: form.values.rememberMe,
-    });
-    form.setSubmitting(false);
-    if (!result.ok) {
-      setAuthError(mapAuthErrorToMessage(result.error));
+    try {
+      const result = await auth.login({
+        email: emailValue.trim(),
+        password: passwordValue,
+        rememberMe: valuesRef.current.rememberMe,
+      });
+      if (!result.ok) {
+        setAuthError(mapAuthErrorToMessage(result.error));
+      }
+    } finally {
+      submittingRef.current = false;
+      form.setSubmitting(false);
     }
   }, [auth, form]);
 

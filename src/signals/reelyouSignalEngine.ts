@@ -1,3 +1,4 @@
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import { directMessagesEnabled } from '@/constants/betaFeatures';
 import { orbitUsers } from '@/data/mockData';
 import { otherParticipantId } from '@/messages/messagesCanonical';
@@ -21,7 +22,13 @@ const MAX_SIGNALS = 8;
 const QUIET_MAX_SIGNALS = 3;
 
 function userName(userId: string): string {
+  if (!areSyntheticMemberFixturesEnabled()) return 'Connection';
   return orbitUsers.find((u) => u.id === userId)?.name ?? 'Connection';
+}
+
+/** Preview copy for a message signal. Fixture names never belong in this string. */
+export function messageSignalDescription(showPreview: boolean, text: string | undefined): string {
+  return showPreview && text ? text : 'New message waiting for you.';
 }
 
 export function buildReelyouSignals(
@@ -54,10 +61,7 @@ export function buildReelyouSignals(
         signalId,
         type: 'messages',
         title: `Message from ${userName(otherId)}`,
-        description:
-          prefs.showMessagePreview && latest?.text
-            ? latest.text
-            : 'New message waiting for you.',
+        description: messageSignalDescription(prefs.showMessagePreview, latest?.text),
         createdAt: latest?.createdAt ?? thread.updatedAt,
         sourceId: threadId,
         destinationRoute: '/messages/[threadId]',

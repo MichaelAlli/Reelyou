@@ -1,4 +1,4 @@
-import { isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
+import { areSyntheticMemberFixturesEnabled, isExplicitDevDemoModeEnabled } from '@/auth/demoMode';
 import { currentUser, orbitUsers } from '@/data/mockData';
 import {
   EXPLORE_DEMO_NORTH_STARS,
@@ -156,6 +156,17 @@ export function isPublicSkyAvailable(
     const settings = resolveSkyVisibilitySettingsForOwner(userId, ownerVisibilitySettings);
     return settings.skyVisibility !== 'private';
   }
+  if (!areSyntheticMemberFixturesEnabled()) {
+    if (
+      isExploreDemoOwnerId(userId) ||
+      isDemoVisitorMutualProfileOwner(userId) ||
+      orbitUsers.some((user) => user.id === userId)
+    ) {
+      return false;
+    }
+    const settings = resolveSkyVisibilitySettingsForOwner(userId, ownerVisibilitySettings);
+    return settings.skyVisibility !== 'private';
+  }
   if (isExploreDemoOwnerId(userId)) return true;
   if (isDemoVisitorMutualProfileOwner(userId)) return true;
   if (!orbitUsers.some((user) => user.id === userId) && !sessionOwnerId) return false;
@@ -170,6 +181,11 @@ export function isPublicSkyDiscoverable(
   userId: string,
   ownerVisibilitySettings?: SkyVisibilitySettings | null,
 ): boolean {
+  if (!areSyntheticMemberFixturesEnabled()) {
+    if (isExploreDemoOwnerId(userId) || orbitUsers.some((user) => user.id === userId)) return false;
+    const settings = resolveSkyVisibilitySettingsForOwner(userId, ownerVisibilitySettings);
+    return isSkyDiscoverable(settings);
+  }
   if (isExploreDemoOwnerId(userId)) return true;
   if (isDemoVisitorMutualProfileOwner(userId)) return false;
   if (!orbitUsers.some((user) => user.id === userId)) return false;

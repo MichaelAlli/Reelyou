@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import { SkywriteCopy } from '@/constants/skywriteCopy';
 import { Fonts, Radius, Spacing } from '@/constants/theme';
 import { useEffectiveViewerId } from '@/auth/useSessionUserId';
@@ -36,6 +37,7 @@ const STARTERS: { id: SkywriteCommentStarterKind; label: string; prompt: string 
 
 function displayNameForUser(userId: string, viewerId: string | null): string {
   if (userId === viewerId) return 'You';
+  if (!areSyntheticMemberFixturesEnabled()) return 'Sky friend';
   const orbit = orbitUsers.find((entry) => entry.id === userId);
   return orbit?.name.split(' ')[0] ?? 'Sky friend';
 }

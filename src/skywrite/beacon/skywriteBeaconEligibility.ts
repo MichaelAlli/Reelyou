@@ -1,3 +1,4 @@
+import { areSyntheticMemberFixturesEnabled } from '@/auth/demoMode';
 import { isContributionBeaconDemoEnabled, isLegacyDemoEnabled } from '@/constants/devFlags';
 import { buildLegacyDemoSkywrites } from '@/legacy/legacyDemoFixtures';
 import { EXPLORE_DEMO_SKYWRITES } from '@/explore/exploreDemoSkies';
@@ -27,7 +28,7 @@ export function collectPublicSkywritesForBeacon(
     for (const post of buildDemoContributionBeaconSkywrites()) {
       byId.set(post.id, post);
     }
-  } else {
+  } else if (areSyntheticMemberFixturesEnabled()) {
     for (const [ownerId, posts] of Object.entries(ORBIT_PROFILE_SKYWRITE_FIXTURES)) {
       for (const post of posts) {
         byId.set(post.id, withAuthorId(post, ownerId));

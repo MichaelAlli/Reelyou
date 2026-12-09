@@ -1,3 +1,7 @@
+import { localPreviewApiBase } from '@/backend/localPreviewApiBase';
+
+declare const __DEV__: boolean | undefined;
+
 /** Live Render API (matches `render.yaml` service `reellyou-api`). */
 export const CANONICAL_REELYOU_API_BASE_URL = 'https://reellyou-api.onrender.com';
 
@@ -23,6 +27,12 @@ export function normalizeReellyouApiBaseUrl(raw: string): string {
 export function resolveReellyouApiBaseUrl(): string | null {
   const raw = process.env.EXPO_PUBLIC_REELYOU_API_URL?.trim();
   if (!raw) return null;
+  const preview = localPreviewApiBase({
+    dev: typeof __DEV__ !== 'undefined' && __DEV__,
+    hostname: typeof window !== 'undefined' ? window.location.hostname : null,
+    pageOrigin: typeof window !== 'undefined' ? window.location.origin : null,
+  });
+  if (preview) return preview;
   return normalizeReellyouApiBaseUrl(raw);
 }
 
