@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ImageStyle,
   type ViewStyle,
 } from 'react-native';
 
@@ -22,6 +23,8 @@ import { useLivingSkyHighlightPreference } from '@/mySky/livingPreview/livingSky
 import { placeLivingSkyPreview } from '@/mySky/livingPreview/livingSkyPreviewPlacement';
 import {
   livingSkyPreviewGesture,
+  livingSkyPreviewSafariGuard,
+  livingSkyPreviewShouldCancelContextMenu,
   livingSkyPreviewOpenPostId,
   livingSkyPreviewStep,
   livingSkyRestoreGesture,
@@ -100,6 +103,8 @@ function LivingSkyPreviewOverlayComponent({
   const [activePostId, setActivePostId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'living' | 'snapshot'>('living');
   const longPressRef = useRef(false);
+  const previewControlRef = useRef<View>(null);
+  const safariGuard = livingSkyPreviewSafariGuard();
   const [resolvedById, setResolvedById] = useState<Readonly<Record<string, SkywriteRecord>>>({});
   const openedRef = useRef(false);
   const postsRef = useRef(posts);
@@ -124,6 +129,27 @@ function LivingSkyPreviewOverlayComponent({
     });
     return () => subscription.remove();
   }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = previewControlRef.current as unknown as HTMLElement | null;
+    if (!node || typeof node.addEventListener !== 'function') return;
+    const blockMenu = (event: Event) => {
+      const target = event.target;
+      const inside =
+        target instanceof Node &&
+        (target === node || node.contains(target));
+      if (!livingSkyPreviewShouldCancelContextMenu(inside)) return;
+      event.preventDefault();
+    };
+    node.addEventListener('contextmenu', blockMenu);
+    node.querySelectorAll('img').forEach((img) => {
+      img.draggable = false;
+      img.style.setProperty('-webkit-touch-callout', safariGuard.touchCallout);
+      img.style.setProperty('pointer-events', safariGuard.imagePointerEvents);
+    });
+    return () => node.removeEventListener('contextmenu', blockMenu);
+  }, [activePostId, safariGuard.imagePointerEvents, safariGuard.touchCallout, viewMode]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -285,7 +311,11 @@ function LivingSkyPreviewOverlayComponent({
 
   if (viewMode === 'snapshot') {
     return (
-      <View style={styles.root} pointerEvents="box-none" testID="living-sky-preview">
+      <View
+        ref={previewControlRef}
+        style={styles.root}
+        pointerEvents="box-none"
+        testID="living-sky-preview">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Restore Skywrite preview"
@@ -369,7 +399,11 @@ function LivingSkyPreviewOverlayComponent({
       : { previous: [], next: [] };
 
   return (
-    <View style={styles.root} pointerEvents="box-none" testID="living-sky-preview">
+    <View
+      ref={previewControlRef}
+      style={styles.root}
+      pointerEvents="box-none"
+      testID="living-sky-preview">
       {sideNav.previous.map((rect, rectIndex) => (
         <Pressable
           key={`living-sky-previous-${rectIndex}`}
@@ -440,8 +474,17 @@ function LivingSkyPreviewOverlayComponent({
           ) : moment.imageUri ? (
             <Image
               key={`${moment.postId}:${moment.imageUri}`}
+              pointerEvents={safariGuard.imagePointerEvents}
               source={{ uri: moment.imageUri }}
-              style={styles.image}
+              style={[
+                styles.image,
+                Platform.OS === 'web'
+                  ? ({
+                      WebkitTouchCallout: safariGuard.touchCallout,
+                      WebkitUserSelect: 'none',
+                    } as ImageStyle)
+                  : null,
+              ]}
               contentFit="cover"
               transition={0}
               accessibilityIgnoresInvertColors

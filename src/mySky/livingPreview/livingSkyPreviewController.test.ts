@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 
 import {
   auditSkywritePreviewSurface,
+  livingSkyPreviewSafariGuard,
+  livingSkyPreviewShouldCancelContextMenu,
   livingSkyPreviewGesture,
   livingSkyPreviewOpenPostId,
   livingSkyPreviewStep,
@@ -143,5 +145,11 @@ assert.equal(audit.postCount, audit.starCount);
 const broken = auditPostStarIds(['p1', 'p2'], ['p1', 'p1']);
 assert.deepEqual(broken.missing, ['p2']);
 assert.deepEqual(broken.duplicate, ['p1']);
+
+const safariGuard = livingSkyPreviewSafariGuard();
+assert.equal(safariGuard.imagePointerEvents, 'none');
+assert.equal(safariGuard.touchCallout, 'none');
+assert.equal(livingSkyPreviewShouldCancelContextMenu(true), true);
+assert.equal(livingSkyPreviewShouldCancelContextMenu(false), false);
 
 console.log('livingSkyPreviewController.test.ts ok');

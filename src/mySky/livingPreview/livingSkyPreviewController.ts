@@ -73,6 +73,22 @@ export function livingSkyRestoreGesture(gesture: 'tap' | 'long-press'): LivingSk
   return gesture === 'long-press' ? 'living' : 'snapshot';
 }
 
+/**
+ * The preview photo must not be the touch target.
+ * iPhone Safari opens its image menu when the hold lands on the img.
+ */
+export function livingSkyPreviewSafariGuard(): {
+  imagePointerEvents: 'none';
+  touchCallout: 'none';
+} {
+  return { imagePointerEvents: 'none', touchCallout: 'none' };
+}
+
+/** Cancel the browser image menu only while the hold is inside the preview controls. */
+export function livingSkyPreviewShouldCancelContextMenu(insidePreviewControl: boolean): boolean {
+  return insidePreviewControl;
+}
+
 export function livingSkyRotationPausedForMode(
   mode: LivingSkyViewMode,
   otherwisePaused: boolean,
