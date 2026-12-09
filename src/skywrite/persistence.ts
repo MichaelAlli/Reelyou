@@ -17,6 +17,7 @@ import { isReelyouAuthConfigured } from '@/auth/reellyouAuthConfig';
 import { isLegacyDemoEnabled } from '@/constants/devFlags';
 import { readScopedJson, writeScopedJson } from '@/storage/scopedAsyncStorage';
 import { ensureLegacyDemoSeed } from '@/legacy/ensureLegacyDemoSeed';
+import { isFrontendFixtureSkywriteId } from '@/skywrite/library/frontendFixtureSkywrites';
 import {
   buildMySkywritesLabeledDemoPosts,
   isMySkywritesLabeledDemoPost,
@@ -231,6 +232,13 @@ function parseState(raw: string | null): SkywritesState {
   }
 }
 
+function stripAuthenticatedFixtures(state: SkywritesState): SkywritesState {
+  if (!isReelyouAuthConfigured() || isLegacyDemoEnabled()) return state;
+  const posts = state.posts.filter((post) => !isFrontendFixtureSkywriteId(post.id));
+  if (posts.length === state.posts.length) return state;
+  return { posts };
+}
+
 function mergeLabeledRecentDemoPosts(state: SkywritesState): SkywritesState {
   if (!isLegacyDemoEnabled()) return state;
   const demos = buildMySkywritesLabeledDemoPosts();
@@ -249,6 +257,11 @@ export async function loadSkywrites(): Promise<SkywritesState> {
     const merged = mergeLabeledRecentDemoPosts(state);
     if (merged !== state) {
       state = merged;
+      await saveSkywrites(state);
+    }
+    const withoutFixtures = stripAuthenticatedFixtures(state);
+    if (withoutFixtures !== state) {
+      state = withoutFixtures;
       await saveSkywrites(state);
     }
     const cleanup = await purgeDisabledStandaloneAudioSkywrites(state);
