@@ -173,20 +173,22 @@ function LivingSkyPreviewOverlayComponent({
 
   const moments = selection.moments;
   const moment = momentAt(moments, activePostId);
+  const momentIds = moments.map((item) => item.postId).join('|');
   const reducedMotion =
     systemReducedMotion || preferences.accessibilityPreferences.preferReducedMotion;
   const rotationPaused =
     paused || holding || !active || !screenFocused || !appActive || !pageVisible || reducedMotion;
 
   useEffect(() => {
-    if (!moment || moments.length < 2 || rotationPaused) return;
-    const ids = moments.map((item) => item.postId);
+    const ids = momentIds ? momentIds.split('|') : [];
+    if (!moment || ids.length < 2 || rotationPaused) return;
+    const currentId = moment.postId;
     const timer = setTimeout(() => {
-      const index = Math.max(0, ids.indexOf(moment.postId));
-      setActivePostId(ids[livingSkyPreviewIndexAfterStep(index, ids.length, 1)]);
+      const index = Math.max(0, ids.indexOf(currentId));
+      setActivePostId(ids[livingSkyPreviewIndexAfterStep(index, ids.length, 1)] ?? currentId);
     }, LIVING_SKY_PREVIEW_INTERVAL_MS);
     return () => clearTimeout(timer);
-  }, [moment, moments, rotationPaused]);
+  }, [moment, momentIds, rotationPaused]);
 
   useEffect(() => {
     if (!active) return;
@@ -338,8 +340,10 @@ function LivingSkyPreviewOverlayComponent({
               }}
             />
           ) : (
-            <View style={styles.fallback}>
-              <Text style={styles.fallbackMark}>▶</Text>
+            <View style={styles.textFill}>
+              <Text style={styles.textBody} numberOfLines={5}>
+                {moment.text || 'Reflection'}
+              </Text>
             </View>
           )}
         </Pressable>

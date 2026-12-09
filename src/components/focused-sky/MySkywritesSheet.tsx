@@ -38,6 +38,7 @@ import { SkywriteVideoCoverSheet } from '@/components/skywrite/SkywriteVideoCove
 import { skywriteHasVideoMedia } from '@/skywrite/media/getSkywriteThumbnail';
 import { useOverlayAudioPreviewScope } from '@/skywrite/media/useOverlayAudioPreviewScope';
 import { useSkywriteThreads } from '@/skywrite/threads/SkywriteThreadProvider';
+import { confirmSkywriteDelete } from '@/skywrite/lifecycle/confirmSkywriteDelete';
 import { useApplySkywriteContentDeletion } from '@/skywrite/lifecycle/useApplySkywriteContentDeletion';
 import { usePlaySkySequenceRegistry } from '@/skywrite/play/usePlaySkySequenceRegistry';
 import { openSkywritePostView } from '@/skywrite/openSkywritePostView';
@@ -396,18 +397,12 @@ function MySkywritesSheetComponent({
                     id: 'delete-skywrite',
                     label: ProfileSkywritingsCopy.deletePost,
                     onPress: () => {
-                      Alert.alert(
-                        ProfileSkywritingsCopy.deleteConfirmTitle,
-                        ProfileSkywritingsCopy.deleteConfirmBody,
-                        [
-                          { text: ProfileSkywritingsCopy.deleteCancel, style: 'cancel' },
-                          {
-                            text: ProfileSkywritingsCopy.deleteConfirmAction,
-                            style: 'destructive',
-                            onPress: () => applyDeletion(row.skywrite),
-                          },
-                        ],
-                      );
+                      confirmSkywriteDelete(() => {
+                        void applyDeletion({
+                          ...row.skywrite,
+                          authorId: row.skywrite.authorId ?? ownerUserId ?? '',
+                        });
+                      });
                     },
                   });
                   const featured = featuredIds.includes(row.skywriteId);

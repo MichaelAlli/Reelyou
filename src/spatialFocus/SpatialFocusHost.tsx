@@ -29,6 +29,11 @@ interface SpatialFocusHostProps {
   children?: React.ReactNode;
   /** Render only edge/ring layers over an existing sibling (My Sky / StarPath). */
   overlayMode?: boolean;
+  /**
+   * Skywrite preview owns the one circle and the edge taps.
+   * Hides this ring and its edge controls so they are not a second navigation system.
+   */
+  suppressChrome?: boolean;
   showFloatingNav?: boolean;
   floatingNavBottom?: number;
   onRegisterClear?: (clear: (() => void) | null) => void;
@@ -45,6 +50,7 @@ function SpatialFocusHostComponent({
   bottomInset = 0,
   children,
   overlayMode = false,
+  suppressChrome = false,
   showFloatingNav = false,
   floatingNavBottom = 96,
   onRegisterClear,
@@ -121,7 +127,7 @@ function SpatialFocusHostComponent({
   const zoneTop = topInset;
   const zoneHeight = Math.max(0, layoutHeight - topInset - bottomInset);
 
-  const edgeChrome = !disabled ? (
+  const edgeChrome = !disabled && !suppressChrome ? (
     <>
       <View style={[StyleSheet.absoluteFill, styles.edgeLayer]} pointerEvents="box-none">
         <Pressable

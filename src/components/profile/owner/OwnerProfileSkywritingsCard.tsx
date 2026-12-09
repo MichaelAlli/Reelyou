@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { SkywriteLibraryMediaCard } from '@/components/skywrite/SkywriteLibraryMediaCard';
@@ -22,6 +22,7 @@ import {
   type SkyAreaTabId,
 } from '@/skyAreas/skyAreaCategory';
 import { filterProfileSkywritingItems } from '@/profile/buildProfileSkywritingsSection';
+import { confirmSkywriteDelete } from '@/skywrite/lifecycle/confirmSkywriteDelete';
 import { useApplySkywriteContentDeletion } from '@/skywrite/lifecycle/useApplySkywriteContentDeletion';
 import { openSkywriteMediaPlay } from '@/skywrite/play/openSkywriteMediaPlay';
 
@@ -143,22 +144,12 @@ function OwnerProfileSkywritingsCardComponent({
                       id: 'delete',
                       label: ProfileSkywritingsCopy.deletePost,
                       onPress: () => {
-                        Alert.alert(
-                          ProfileSkywritingsCopy.deleteConfirmTitle,
-                          ProfileSkywritingsCopy.deleteConfirmBody,
-                          [
-                            { text: ProfileSkywritingsCopy.deleteCancel, style: 'cancel' },
-                            {
-                              text: ProfileSkywritingsCopy.deleteConfirmAction,
-                              style: 'destructive',
-                              onPress: () =>
-                                applyDeletion({
-                                  ...record,
-                                  authorId: record.authorId ?? sessionOwnerId ?? '',
-                                }),
-                            },
-                          ],
-                        );
+                        confirmSkywriteDelete(() => {
+                          void applyDeletion({
+                            ...record,
+                            authorId: record.authorId ?? sessionOwnerId ?? '',
+                          });
+                        });
                       },
                     },
                   ]

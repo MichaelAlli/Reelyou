@@ -396,6 +396,7 @@ export function FocusedSkywriteScreen() {
               <SpatialFocusHost
                 layoutWidth={canvasWidth}
                 layoutHeight={panelHeight}
+                suppressChrome={index === 0}
                 hintSurface={index === 0 ? 'skywrite' : undefined}
                 bottomInset={index === 0 ? 72 : 0}
                 disabled={
