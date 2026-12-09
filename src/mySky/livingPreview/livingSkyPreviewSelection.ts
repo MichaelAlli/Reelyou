@@ -1,5 +1,5 @@
 import { canViewSkywrite } from '@/skywrite/access/canViewSkywrite';
-import { isEphemeralMediaUri } from '@/social/sharedMediaConstants';
+import { isEphemeralMediaUri, parseRemoteAssetIdFromUri } from '@/social/sharedMediaConstants';
 import {
   isSkywriteInRecentLibrary,
   isSkywriteInYourJourney,
@@ -9,7 +9,6 @@ import { resolveSkywriteStarMeaning } from '@/mySky/getSkywriteStarColor';
 import type { SkywriteRecord } from '@/skywrite/types';
 import { isStandaloneAudioRecord } from '@/skywrite/voiceoverStepUtils';
 
-import { LIVING_SKY_FEATURED_MAX } from './livingSkyFeaturedLogic';
 import type {
   LivingSkyPreviewMoment,
   LivingSkyPreviewPresentation,
@@ -99,8 +98,12 @@ function presentationFor(
   }
 
   if (meaning === 'memory' || post.mediaMode === 'photo' || post.mediaMode === 'photo_voiceover') {
-    if (!photoUri) return null;
-    return { presentation: 'photo', imageUri: photoUri };
+    if (photoUri) return { presentation: 'photo', imageUri: photoUri };
+    const pendingPhoto = Boolean(
+      post.media.photo?.remoteAssetId || parseRemoteAssetIdFromUri(post.media.photo?.uri),
+    );
+    if (!pendingPhoto) return null;
+    return { presentation: 'photo', imageUri: null };
   }
 
   if (!post.text.trim()) return null;
@@ -156,52 +159,9 @@ function toMoment(
   };
 }
 
-function pickInOrder(ordered: readonly EligibleMoment[]): EligibleMoment[] {
-  const picked: EligibleMoment[] = [];
-  const meanings = new Set<EligibleMoment['meaning']>();
-  const first = ordered[0];
-  if (!first) return picked;
-  picked.push(first);
-  meanings.add(first.meaning);
-
-  while (picked.length < LIVING_SKY_FEATURED_MAX) {
-    const remaining = ordered.filter((entry) => !picked.some((item) => item.postId === entry.postId));
-    if (remaining.length === 0) break;
-    const varied = remaining.find((entry) => !meanings.has(entry.meaning));
-    const next = varied ?? remaining[0];
-    if (!next) break;
-    picked.push(next);
-    meanings.add(next.meaning);
-  }
-  return picked;
-}
-
-function rotateFrom<T>(items: readonly T[], offset: number): T[] {
-  if (items.length === 0) return [];
-  const start = ((offset % items.length) + items.length) % items.length;
-  return items.map((_, index) => items[(start + index) % items.length]!);
-}
-
-/**
- * Newest moment stays. With more than three eligible posts, the other slots
- * move once per 24-hour window. A post from the current window is included
- * immediately. Skywrite records do not carry an engagement count, so none is invented.
- */
-function selectAutomatic(eligible: readonly EligibleMoment[], nowMs: number): EligibleMoment[] {
-  const sorted = [...eligible].sort(compareRecent);
-  if (sorted.length <= LIVING_SKY_FEATURED_MAX) return pickInOrder(sorted);
-
-  const windowId = livingSkyHighlightWindowId(nowMs);
-  const windowStart = windowId * LIVING_SKY_HIGHLIGHT_WINDOW_MS;
-  const anchor = sorted[0];
-  if (!anchor) return [];
-  const fresh = sorted.filter(
-    (entry) => entry.postId !== anchor.postId && entry.createdAtMs >= windowStart,
-  );
-  const older = sorted.filter(
-    (entry) => entry.postId !== anchor.postId && entry.createdAtMs < windowStart,
-  );
-  return pickInOrder([anchor, ...fresh, ...rotateFrom(older, windowId)]);
+/** Newest first. Every eligible Skywrite stays in the list. Ordering does not drop older posts. */
+function selectAutomatic(eligible: readonly EligibleMoment[], _nowMs: number): EligibleMoment[] {
+  return [...eligible].sort(compareRecent);
 }
 
 /** Use a resolved library record when the signed photo or cover is ready. */
@@ -266,7 +226,6 @@ export function selectLivingSkyFeaturedMoments(
       const moment = byPost.get(trimmed);
       if (!moment) continue;
       manual.push(moment);
-      if (manual.length >= LIVING_SKY_FEATURED_MAX) break;
     }
     return { mode: 'manual', moments: manual.map(stripScore) };
   }

@@ -345,7 +345,7 @@ assert.deepEqual(
   highlightsA.moments.map((moment) => moment.postId),
   highlightsAAgain.moments.map((moment) => moment.postId),
 );
-assert.equal(highlightsA.moments.length, 3);
+assert.equal(highlightsA.moments.length, 4);
 assert.equal(highlightsA.moments[0]?.postId, 'older-0');
 const highlightsB = selectLivingSkyFeaturedMoments({
   stars: older.map((entry) => star(entry.id)),
@@ -356,7 +356,7 @@ const highlightsB = selectLivingSkyFeaturedMoments({
   manualIds: null,
   nowMs: NOW + day,
 });
-assert.notDeepEqual(
+assert.deepEqual(
   highlightsA.moments.map((moment) => moment.postId),
   highlightsB.moments.map((moment) => moment.postId),
 );
@@ -513,7 +513,8 @@ const placeholderPhotos = [0, 1, 2].map((index) =>
   }),
 );
 const unresolved = selectOwner(placeholderPhotos);
-assert.equal(unresolved.moments.length, 0, 'placeholder photos are not shown as text');
+assert.equal(unresolved.moments.length, 3);
+assert.ok(unresolved.moments.every((moment) => moment.presentation === 'photo' && moment.imageUri == null));
 const signed = ['https://cdn.example/a.jpg', 'https://cdn.example/b.jpg', 'https://cdn.example/c.jpg'];
 const resolvedPosts = postsWithResolvedPreviewMedia(
   placeholderPhotos,

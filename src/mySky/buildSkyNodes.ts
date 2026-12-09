@@ -35,6 +35,7 @@ import type { SkyGuidanceSource } from '@/mySky/skyGuidanceSources';
 import type { SkyImpactActivity } from '@/mySky/skyImpactSources';
 import type { JoinedCommunity } from '@/onboarding/personalization/communities/types';
 import { filterRenderableSkywrites } from '@/journey/skywriteJourneyContent';
+import { uniqueSkywritesById } from '@/mySky/skywriteStarIntegrity';
 import { getSkywriteStarColor } from '@/mySky/getSkywriteStarColor';
 import type { SkywriteRecord } from '@/skywrite/types';
 
@@ -366,7 +367,7 @@ export function buildSkyNodes(sources: MySkySources): BuiltSkyGraph {
   const growthProfile = computeSkyGrowthProfile(sources);
   const { vitality } = growthProfile;
 
-  const activeSkywrites = filterRenderableSkywrites(sources.skywrites);
+  const activeSkywrites = uniqueSkywritesById(filterRenderableSkywrites(sources.skywrites));
   const skywriteNodes = activeSkywrites.map((post) => buildSkywriteNode(post, vitality));
   const focusReflectionNode = buildFocusReflectionNode(sources, vitality);
 

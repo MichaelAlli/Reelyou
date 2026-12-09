@@ -16,6 +16,7 @@ import {
   logSpatialFocusRightEdgeTap,
 } from '@/spatialFocus/spatialFocusDevLog';
 import { SpatialFocusFloatingNav } from '@/spatialFocus/SpatialFocusFloatingNav';
+import { spatialFocusNavigationRingCount } from '@/mySky/livingPreview/livingSkyPreviewController';
 import { useSpatialFocusNavigator } from '@/spatialFocus/useSpatialFocusNavigator';
 
 interface SpatialFocusHostProps {
@@ -127,7 +128,7 @@ function SpatialFocusHostComponent({
   const zoneTop = topInset;
   const zoneHeight = Math.max(0, layoutHeight - topInset - bottomInset);
 
-  const edgeChrome = !disabled && !suppressChrome ? (
+  const edgeChrome = spatialFocusNavigationRingCount({ disabled, suppressChrome }) === 1 ? (
     <>
       <View style={[StyleSheet.absoluteFill, styles.edgeLayer]} pointerEvents="box-none">
         <Pressable

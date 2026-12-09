@@ -21,7 +21,14 @@ import { preserveQaPreviewRedirectHref } from '@/qa/preserveQaPreviewRedirectHre
 import { useLivingSkyHighlightPreference } from '@/mySky/livingPreview/livingSkyFeaturedDraft';
 import { placeLivingSkyPreview } from '@/mySky/livingPreview/livingSkyPreviewPlacement';
 import {
-  livingSkyPreviewIndexAfterStep,
+  livingSkyPreviewGesture,
+  livingSkyPreviewOpenPostId,
+  livingSkyPreviewStep,
+  livingSkyRestoreGesture,
+  livingSkyRotationPausedForMode,
+  planLivingSkyPreviewTimer,
+} from '@/mySky/livingPreview/livingSkyPreviewController';
+import {
   livingSkyRotationWatchKey,
   livingSkySideNavRects,
   LIVING_SKY_PREVIEW_INTERVAL_MS,
@@ -91,6 +98,8 @@ function LivingSkyPreviewOverlayComponent({
   const [holding, setHolding] = useState(false);
   const [screenFocused, setScreenFocused] = useState(true);
   const [activePostId, setActivePostId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'living' | 'snapshot'>('living');
+  const longPressRef = useRef(false);
   const [resolvedById, setResolvedById] = useState<Readonly<Record<string, SkywriteRecord>>>({});
   const openedRef = useRef(false);
   const postsRef = useRef(posts);
@@ -150,10 +159,18 @@ function LivingSkyPreviewOverlayComponent({
 
   useEffect(() => {
     let cancelled = false;
-    const snapshot = postsRef.current;
+    const ids = previewMediaKey
+      ? postsRef.current.map((post) => post.id)
+      : [];
+    const activeId = activePostId && ids.includes(activePostId) ? activePostId : ids[0];
+    const nextId = activeId ? livingSkyPreviewStep(activeId, ids, 1) : null;
+    const wanted = new Set([activeId, nextId].filter((id): id is string => Boolean(id)));
+    const snapshot = postsRef.current.filter(
+      (post) => wanted.has(post.id) && recordNeedsLibraryPreviewResolve(post),
+    );
+    if (snapshot.length === 0) return;
     void Promise.all(
       snapshot.map(async (post) => {
-        if (!recordNeedsLibraryPreviewResolve(post)) return post;
         try {
           const resolved = await resolveSkywriteLibraryPreviewRecord(post);
           return resolved.record;
@@ -163,12 +180,16 @@ function LivingSkyPreviewOverlayComponent({
       }),
     ).then((next) => {
       if (cancelled) return;
-      setResolvedById(Object.fromEntries(next.map((post) => [post.id, post])));
+      setResolvedById((current) => {
+        const merged = { ...current };
+        for (const post of next) merged[post.id] = post;
+        return merged;
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [previewMediaKey]);
+  }, [activePostId, previewMediaKey]);
   const [highlightNowMs, setHighlightNowMs] = useState(() => Date.now());
   useEffect(() => {
     setHighlightNowMs(Date.now());
@@ -215,18 +236,23 @@ function LivingSkyPreviewOverlayComponent({
   const momentIds = moments.map((item) => item.postId).join('|');
   const reducedMotion =
     systemReducedMotion || preferences.accessibilityPreferences.preferReducedMotion;
-  const rotationPaused =
-    paused || holding || !active || !screenFocused || !appActive || !pageVisible || reducedMotion;
+  const rotationPaused = livingSkyRotationPausedForMode(
+    viewMode,
+    paused || holding || !active || !screenFocused || !appActive || !pageVisible || reducedMotion,
+  );
 
   const rotationKey = livingSkyRotationWatchKey(moment?.postId ?? null, momentIds, rotationPaused);
   useEffect(() => {
-    const [runState, currentId, idsJoined] = rotationKey.split('\u0001');
-    const ids = idsJoined ? idsJoined.split('|') : [];
-    if (runState !== 'run' || !currentId || ids.length < 2) return;
-    const timer = setTimeout(() => {
-      const index = Math.max(0, ids.indexOf(currentId));
-      setActivePostId(ids[livingSkyPreviewIndexAfterStep(index, ids.length, 1)] ?? currentId);
-    }, LIVING_SKY_PREVIEW_INTERVAL_MS);
+    const ids = momentIds ? momentIds.split('|') : [];
+    const plan = planLivingSkyPreviewTimer({
+      previousPlanKey: null,
+      activePostId: moment?.postId ?? null,
+      momentIds: ids,
+      paused: rotationPaused,
+    });
+    if (plan.action !== 'arm' || !plan.nextPostId) return;
+    const nextPostId = plan.nextPostId;
+    const timer = setTimeout(() => setActivePostId(nextPostId), LIVING_SKY_PREVIEW_INTERVAL_MS);
     return () => clearTimeout(timer);
   }, [rotationKey]);
 
@@ -246,12 +272,42 @@ function LivingSkyPreviewOverlayComponent({
 
   const stepManual = (step: LivingSkyPreviewStep) => {
     if (!moment || moments.length < 2) return;
-    const ids = moments.map((item) => item.postId);
-    const index = Math.max(0, ids.indexOf(moment.postId));
-    setActivePostId(ids[livingSkyPreviewIndexAfterStep(index, ids.length, step)]);
+    setActivePostId(
+      livingSkyPreviewStep(
+        moment.postId,
+        moments.map((item) => item.postId),
+        step,
+      ),
+    );
   };
 
   if (!moment || layoutWidth <= 0 || layoutHeight <= 0) return null;
+
+  if (viewMode === 'snapshot') {
+    return (
+      <View style={styles.root} pointerEvents="box-none" testID="living-sky-preview">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Restore Skywrite preview"
+          delayLongPress={450}
+          hitSlop={14}
+          testID="living-sky-preview-restore"
+          onPressIn={() => {
+            longPressRef.current = false;
+          }}
+          onLongPress={() => {
+            longPressRef.current = true;
+            setViewMode(livingSkyRestoreGesture('long-press'));
+          }}
+          onPress={() => {
+            longPressRef.current = false;
+          }}
+          style={[styles.restore, { bottom: Math.max(12, bottomClearance) }]}>
+          <View style={styles.restoreMark} />
+        </Pressable>
+      </View>
+    );
+  }
 
   const frame = placeLivingSkyPreview({
     starX: moment.starX,
@@ -264,9 +320,10 @@ function LivingSkyPreviewOverlayComponent({
   if (!frame) return null;
 
   const openMoment = () => {
-    const target = resolveLivingSkyPreviewTarget(moment.postId);
+    const openPostId = livingSkyPreviewOpenPostId(moment.postId);
+    const target = resolveLivingSkyPreviewTarget(openPostId);
     const post = posts.find((entry) => entry.id === target.skywriteId);
-    if (!post || post.id !== moment.postId) return;
+    if (!post || post.id !== openPostId) return;
     openedRef.current = true;
     setHolding(true);
     if (qaPreview.active) {
@@ -351,10 +408,27 @@ function LivingSkyPreviewOverlayComponent({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open ${moment.label}`}
-          onPress={openMoment}
-          onPressIn={() => setHolding(true)}
+          delayLongPress={450}
+          onPressIn={() => {
+            longPressRef.current = false;
+            setHolding(true);
+          }}
+          onLongPress={() => {
+            const gesture = livingSkyPreviewGesture({ mode: 'living', gesture: 'long-press' });
+            longPressRef.current = true;
+            setHolding(false);
+            if (!gesture.openPost) setViewMode(gesture.mode);
+          }}
+          onPress={() => {
+            if (longPressRef.current) {
+              longPressRef.current = false;
+              return;
+            }
+            const gesture = livingSkyPreviewGesture({ mode: viewMode, gesture: 'tap' });
+            if (gesture.openPost) openMoment();
+          }}
           onPressOut={() => {
-            if (!openedRef.current) setHolding(false);
+            if (!openedRef.current && !longPressRef.current) setHolding(false);
           }}
           style={[styles.circle, { borderRadius: frame.diameter / 2 }]}>
           {moment.presentation === 'text' ? (
@@ -428,5 +502,23 @@ const styles = StyleSheet.create({
   fallbackMark: {
     color: '#FFD57A',
     fontSize: 18,
+  },
+  restore: {
+    position: 'absolute',
+    right: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(8, 10, 24, 0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(232, 200, 114, 0.45)',
+  },
+  restoreMark: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(232, 200, 114, 0.85)',
   },
 });

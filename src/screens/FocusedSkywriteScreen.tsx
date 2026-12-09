@@ -59,6 +59,7 @@ import { buildFocusedSkywriteFocusCandidates } from '@/spatialFocus/adapters/myS
 import { NavigationTipCallout } from '@/navigationTips/NavigationTipCallout';
 import { navigationTipMessage } from '@/navigationTips/navigationTipsCopy';
 import { useNavigationTip } from '@/navigationTips/useNavigationTip';
+import { skywriteRegionPreviewPolicy } from '@/mySky/livingPreview/livingSkyPreviewController';
 import { SpatialFocusHost } from '@/spatialFocus/SpatialFocusHost';
 
 /** LOCKED FOCUSED SKYWRITE SKY — canonical shared Sky view; preserve stars, launcher, and arrival overlay flow unless explicitly authorized. */
@@ -383,7 +384,9 @@ export function FocusedSkywriteScreen() {
             setPreviewInView((prev) => (prev === next ? prev : next));
           }}
           scrollEventThrottle={32}>
-          {Array.from({ length: regionCount }).map((_, index) => (
+          {Array.from({ length: regionCount }).map((_, index) => {
+            const previewPolicy = skywriteRegionPreviewPolicy(index);
+            return (
             <View
               key={`sky-region-${index}`}
               style={[
@@ -396,11 +399,11 @@ export function FocusedSkywriteScreen() {
               <SpatialFocusHost
                 layoutWidth={canvasWidth}
                 layoutHeight={panelHeight}
-                suppressChrome={index === 0}
+                suppressChrome={previewPolicy.suppressFocusRing}
                 hintSurface={index === 0 ? 'skywrite' : undefined}
                 bottomInset={index === 0 ? 72 : 0}
                 disabled={
-                  index !== 0 ||
+                  previewPolicy.disableFocusBecauseRegion ||
                   arrivalOverlayActive ||
                   arrivalLandingPhase ||
                   spatialFocusBlocked
@@ -456,7 +459,7 @@ export function FocusedSkywriteScreen() {
                   }
                   onSkywriteStarOpened={index === 0 ? skywriteNavTip.dismissIfLearned : undefined}
                 />
-                {index === 0 ? (
+                {previewPolicy.mountPreview ? (
                   <LivingSkyPreviewOverlay
                     layoutWidth={canvasWidth}
                     layoutHeight={panelHeight}
@@ -481,7 +484,8 @@ export function FocusedSkywriteScreen() {
                 ) : null}
               </SpatialFocusHost>
             </View>
-          ))}
+            );
+          })}
 
           <PressableSkyExplore
             label={SkywritePlayCopy.exploreFullSkySelf}

@@ -106,7 +106,12 @@ export function buildProfileSkywritingsSection(input: {
     .filter((record) => {
       if (record.text?.trim()) return true;
       return Boolean(
-        record.media?.photo?.uri || record.media?.video?.uri || record.media?.audio?.uri,
+        record.media?.photo?.uri ||
+          record.media?.photo?.remoteAssetId ||
+          record.media?.video?.uri ||
+          record.media?.video?.remoteAssetId ||
+          record.media?.audio?.uri ||
+          record.media?.audio?.remoteAssetId,
       );
     })
     .map(recordToItem);
