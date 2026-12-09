@@ -26,6 +26,11 @@ function userName(userId: string): string {
   return orbitUsers.find((u) => u.id === userId)?.name ?? 'Connection';
 }
 
+/** Preview copy for a message signal. Fixture names never belong in this string. */
+export function messageSignalDescription(showPreview: boolean, text: string | undefined): string {
+  return showPreview && text ? text : 'New message waiting for you.';
+}
+
 export function buildReelyouSignals(
   messages: MessagesState,
   prefs: SignalCategoryPreferences,
@@ -56,10 +61,7 @@ export function buildReelyouSignals(
         signalId,
         type: 'messages',
         title: `Message from ${userName(otherId)}`,
-        description:
-          prefs.showMessagePreview && latest?.text
-            ? latest.text
-            : 'New message waiting for you.',
+        description: messageSignalDescription(prefs.showMessagePreview, latest?.text),
         createdAt: latest?.createdAt ?? thread.updatedAt,
         sourceId: threadId,
         destinationRoute: '/messages/[threadId]',
