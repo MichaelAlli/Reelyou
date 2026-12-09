@@ -124,8 +124,8 @@ export function LogInNightScreen() {
             placeholder={AuthCopy.emailPlaceholder}
             keyboardType="email-address"
             autoCapitalize="none"
-            autoComplete="email"
-            textContentType="emailAddress"
+            autoComplete="username"
+            textContentType="username"
             returnKeyType="next"
             error={errors.email}
           />
@@ -136,7 +136,7 @@ export function LogInNightScreen() {
             onBlur={() => markTouched('password')}
             placeholder={AuthCopy.passwordPlaceholder}
             autoCapitalize="none"
-            autoComplete="password"
+            autoComplete="current-password"
             textContentType="password"
             returnKeyType="done"
             showSecureToggle

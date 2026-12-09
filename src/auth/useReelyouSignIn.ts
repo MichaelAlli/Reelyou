@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { mapAuthErrorToMessage } from '@/auth/authErrorMessages';
@@ -11,6 +11,7 @@ import { useLogInForm } from '@/hooks/use-log-in-form';
 import { useOnboarding } from '@/onboarding';
 import { useQaPreviewMode } from '@/qa/QaPreviewContext';
 import { isLogInActionable } from '@/utils/logInValidation';
+import { ensureAutofillDetectionStyle, nextFieldValueFromDom } from '@/auth/loginAutofillSync';
 
 export function useReelyouSignIn() {
   const router = useRouter();
@@ -62,37 +63,82 @@ export function useReelyouSignIn() {
     });
   }, [form.updateField]);
 
+  const valuesRef = useRef(form.values);
+  valuesRef.current = form.values;
+
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    ensureAutofillDetectionStyle();
     const sync = () => {
-      const email = document.querySelector('input[type="email"]');
-      const password =
-        document.querySelector('input[type="password"]') ??
-        document.querySelector('input[autocomplete="current-password"]');
-      if (email instanceof HTMLInputElement && email.value !== form.values.email) {
-        form.updateField('email', email.value);
+      const email = document.querySelector('input[name="username"], input[autocomplete="username"]');
+      const password = document.querySelector(
+        'input[name="password"], input[autocomplete="current-password"]',
+      );
+      const current = valuesRef.current;
+      if (email instanceof HTMLInputElement) {
+        const next = nextFieldValueFromDom(current.email, email.value);
+        if (next !== null) form.updateField('email', next);
       }
-      if (password instanceof HTMLInputElement && password.value !== form.values.password) {
-        form.updateField('password', password.value);
+      if (password instanceof HTMLInputElement) {
+        const next = nextFieldValueFromDom(current.password, password.value);
+        if (next !== null) form.updateField('password', next);
       }
     };
+    const timers: number[] = [];
     const schedule = () => {
-      window.setTimeout(sync, 0);
+      timers.push(window.setTimeout(sync, 0));
+    };
+    const onFocusIn = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement)) return;
+      if (target.name !== 'username' && target.name !== 'password' && target.type !== 'password') {
+        return;
+      }
+      [0, 50, 150, 400, 800].forEach((ms) => {
+        timers.push(window.setTimeout(sync, ms));
+      });
     };
     document.addEventListener('input', schedule, true);
     document.addEventListener('change', schedule, true);
-    const timer = window.setTimeout(sync, 300);
+    document.addEventListener('animationstart', schedule, true);
+    document.addEventListener('focusin', onFocusIn, true);
     return () => {
-      window.clearTimeout(timer);
+      timers.forEach((timer) => window.clearTimeout(timer));
       document.removeEventListener('input', schedule, true);
       document.removeEventListener('change', schedule, true);
+      document.removeEventListener('animationstart', schedule, true);
+      document.removeEventListener('focusin', onFocusIn, true);
     };
-  }, [form.updateField, form.values.email, form.values.password]);
+  }, [form.updateField]);
 
   const signIn = useCallback(async () => {
+    let emailValue = valuesRef.current.email;
+    let passwordValue = valuesRef.current.password;
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const email = document.querySelector('input[name="username"], input[autocomplete="username"]');
+      const password = document.querySelector(
+        'input[name="password"], input[autocomplete="current-password"]',
+      );
+      if (email instanceof HTMLInputElement) {
+        const next = nextFieldValueFromDom(emailValue, email.value);
+        if (next !== null) {
+          emailValue = next;
+          form.updateField('email', next);
+        }
+      }
+      if (password instanceof HTMLInputElement) {
+        const next = nextFieldValueFromDom(passwordValue, password.value);
+        if (next !== null) {
+          passwordValue = next;
+          form.updateField('password', next);
+        }
+      }
+    }
     form.markTouched('email');
     form.markTouched('password');
-    if (!isLogInActionable(form.values)) return;
+    if (!isLogInActionable({ ...valuesRef.current, email: emailValue, password: passwordValue })) {
+      return;
+    }
 
     if (!auth.configured) {
       return;
@@ -100,9 +146,9 @@ export function useReelyouSignIn() {
     setAuthError(null);
     form.setSubmitting(true);
     const result = await auth.login({
-      email: form.values.email.trim(),
-      password: form.values.password,
-      rememberMe: form.values.rememberMe,
+      email: emailValue.trim(),
+      password: passwordValue,
+      rememberMe: valuesRef.current.rememberMe,
     });
     form.setSubmitting(false);
     if (!result.ok) {

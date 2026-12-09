@@ -7,6 +7,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { ensureAutofillDetectionStyle, nextFieldValueFromDom } from '@/auth/loginAutofillSync';
 import { AuthIcon } from '@/components/auth/AuthIcon';
 import { SignUpDayLayout } from '@/constants/signUpDayLayout';
 import { SignUpNightLayout } from '@/constants/signUpNightLayout';
@@ -47,6 +48,8 @@ export function AuthTextField({
   const [internalSecureVisible, setInternalSecureVisible] = useState(false);
   const focusProgress = useSharedValue(0);
   const fieldRef = useRef<View>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
   const isControlledSecure = secureVisible !== undefined;
   const passwordVisible = isControlledSecure ? secureVisible : internalSecureVisible;
 
@@ -235,26 +238,50 @@ export function AuthTextField({
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !onChangeText) return;
-    const host = fieldRef.current as unknown as { querySelector?: (selector: string) => HTMLInputElement | null } | null;
+    const host = fieldRef.current as unknown as {
+      querySelector?: (selector: string) => HTMLInputElement | null;
+    } | null;
     const node = host?.querySelector?.('input') ?? null;
     if (!node || typeof node.addEventListener !== 'function') return;
+    ensureAutofillDetectionStyle();
+    if (inputProps.autoComplete === 'username' || inputProps.autoComplete === 'email') {
+      node.name = 'username';
+      node.setAttribute('autocomplete', 'username');
+    }
+    if (
+      inputProps.autoComplete === 'current-password' ||
+      inputProps.autoComplete === 'password' ||
+      node.type === 'password'
+    ) {
+      node.name = 'password';
+      node.setAttribute('autocomplete', 'current-password');
+    }
     const sync = () => {
-      if (typeof node.value === 'string' && node.value !== (value ?? '')) {
-        onChangeText(node.value);
-      }
+      const next = nextFieldValueFromDom(valueRef.current ?? '', node.value);
+      if (next !== null) onChangeText(next);
     };
+    const timers: number[] = [];
     const schedule = () => {
-      window.setTimeout(sync, 0);
+      timers.push(window.setTimeout(sync, 0));
+    };
+    const onFocus = () => {
+      [0, 50, 150, 400, 800].forEach((ms) => {
+        timers.push(window.setTimeout(sync, ms));
+      });
     };
     node.addEventListener('input', schedule);
     node.addEventListener('change', schedule);
-    const timer = window.setTimeout(sync, 250);
+    node.addEventListener('animationstart', schedule);
+    node.addEventListener('focus', onFocus);
+    timers.push(window.setTimeout(sync, 0));
     return () => {
-      window.clearTimeout(timer);
+      timers.forEach((timer) => window.clearTimeout(timer));
       node.removeEventListener('input', schedule);
       node.removeEventListener('change', schedule);
+      node.removeEventListener('animationstart', schedule);
+      node.removeEventListener('focus', onFocus);
     };
-  }, [onChangeText, value]);
+  }, [inputProps.autoComplete, onChangeText]);
 
   const nightIconColor = night.fieldIconColor;
   const dayIconColor = day.goldAccent;
